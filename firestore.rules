@@ -3,6 +3,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ─── Helper Functions ───────────────────────────────────────────
+    function isAdminOrMod() {
+      return request.auth != null && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'moderator'];
+    }
+
     // ─── Users Collection ─────────────────────────────────────────
     match /users/{userId} {
       // Users can read/write their own profile
@@ -123,6 +129,36 @@ service cloud.firestore {
       allow create: if request.auth != null;
       allow update: if request.auth != null && request.auth.uid == userId;
       allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ─── Feedback Collection ────────────────────────────────────────
+    match /feedback/{feedbackId} {
+      // Authenticated users can read their own feedback; admins can read all
+      allow read: if request.auth != null && (
+        request.auth.uid == resource.data.userId ||
+        isAdminOrMod()
+      );
+      // Authenticated users can create feedback
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      // Users can update their own feedback; admins can update status/replies
+      allow update: if request.auth != null && (
+        request.auth.uid == resource.data.userId ||
+        isAdminOrMod()
+      );
+      // Only admins can delete feedback
+      allow delete: if isAdminOrMod();
+    }
+
+    // ─── Reports Collection ─────────────────────────────────────────
+    match /reports/{reportId} {
+      // Only admins/moderators can read reports
+      allow read: if isAdminOrMod();
+      // Authenticated users can create reports
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.reportedBy;
+      // Only admins/moderators can update reports (review, take action)
+      allow update: if isAdminOrMod();
+      // Only admins can delete reports
+      allow delete: if isAdminOrMod();
     }
 
     // ─── Chats Collection ─────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { createComment, deleteComment, subscribeToComments, toggleLikeComment } from '@/lib/social';
+import { createComment, createReport, deleteComment, subscribeToComments, toggleLikeComment } from '@/lib/social';
 import type { Comment } from '@/types/social';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import {
   Animated,
   Dimensions,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,7 +18,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
+  View
 } from 'react-native';
 
 const { height } = Dimensions.get('window');
@@ -39,8 +40,15 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
   const [loading, setLoading] = useState(false);
   const [showMenuForComment, setShowMenuForComment] = useState<Comment | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportTargetComment, setReportTargetComment] = useState<Comment | null>(null);
+  const [reportReason, setReportReason] = useState<string>('');
+  const [reportDescription, setReportDescription] = useState('');
+  const [reporting, setReporting] = useState(false);
   const slideAnim = useRef(new Animated.Value(SHEET_HEIGHT)).current;
   const inputRef = useRef<TextInput>(null);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     if (!postId) return;
@@ -69,23 +77,51 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
     }
   }, [visible, slideAnim]);
 
+  // Handle keyboard show/hide to adjust sheet
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+      // Scroll to bottom when keyboard appears
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
   async function handleSendComment() {
     if (!user || !newComment.trim()) return;
 
     setLoading(true);
     try {
-      await createComment(
-        {
-          postId,
-          authorUid: user.uid,
-          authorName: user.displayName || 'Anonymous',
-          authorPhoto: user.photoURL || undefined,
-          text: newComment.trim(),
-          parentId: replyingTo?.id || undefined,
-        },
-        postAuthorUid,
-        postImages,
-      );
+      const commentData: {
+        postId: string;
+        authorUid: string;
+        authorName: string;
+        authorPhoto?: string;
+        text: string;
+        parentId?: string;
+      } = {
+        postId,
+        authorUid: user.uid,
+        authorName: user.displayName || 'Anonymous',
+        text: newComment.trim(),
+      };
+      // Only include authorPhoto if it exists (Firestore rejects undefined)
+      if (user.photoURL) {
+        commentData.authorPhoto = user.photoURL;
+      }
+      if (replyingTo?.id) {
+        commentData.parentId = replyingTo.id;
+      }
+      await createComment(commentData, postAuthorUid, postImages);
       setNewComment('');
       setReplyingTo(null);
     } catch (error) {
@@ -130,6 +166,40 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
     );
   }
 
+  function handleReportComment(comment: Comment) {
+    setShowMenuForComment(null);
+    setReportTargetComment(comment);
+    setReportReason('');
+    setReportDescription('');
+    setShowReportModal(true);
+  }
+
+  async function submitReport() {
+    if (!user || !reportReason || !reportTargetComment) {
+      Alert.alert('Reason Required', 'Please select a reason for reporting.');
+      return;
+    }
+    setReporting(true);
+    try {
+      await createReport({
+        reportedBy: user.uid,
+        reportedByName: user.displayName || 'Anonymous',
+        targetId: reportTargetComment.id,
+        targetType: 'comment',
+        reason: reportReason as any,
+        description: reportDescription.trim() || undefined,
+      });
+      setShowReportModal(false);
+      setReportTargetComment(null);
+      Alert.alert('Report Submitted', 'Thank you for your report. Our team will review it.');
+    } catch (error) {
+      console.error('Failed to submit report:', error);
+      Alert.alert('Error', 'Failed to submit report. Please try again.');
+    } finally {
+      setReporting(false);
+    }
+  }
+
   function formatTimestamp(timestamp: any): string {
     if (!timestamp) return '';
     const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
@@ -165,14 +235,12 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
           <View style={styles.commentBubble}>
             <View style={styles.commentHeader}>
               <Text style={styles.commentAuthor}>{comment.authorName}</Text>
-              {isCommentOwner && (
-                <Pressable
-                  style={styles.commentMoreButton}
-                  onPress={() => setShowMenuForComment(comment)}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMuted} />
-                </Pressable>
-              )}
+              <Pressable
+                style={styles.commentMoreButton}
+                onPress={() => setShowMenuForComment(comment)}
+              >
+                <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMuted} />
+              </Pressable>
             </View>
             <Text style={styles.commentText}>{comment.text}</Text>
           </View>
@@ -242,7 +310,8 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
 
           {/* Comments List */}
           <ScrollView
-            style={styles.commentsList}
+            ref={scrollViewRef}
+            style={[styles.commentsList, keyboardHeight > 0 && { marginBottom: keyboardHeight * 0.3 }]}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.commentsListContent}
             keyboardShouldPersistTaps="handled"
@@ -279,23 +348,105 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
           >
             <Pressable style={styles.menuOverlay} onPress={() => setShowMenuForComment(null)}>
               <View style={styles.menuContent}>
-                <Pressable
-                  style={styles.menuItem}
-                  onPress={() => handleDeleteComment(showMenuForComment!)}
-                  disabled={isDeleting}
-                >
-                  <Ionicons name="trash-outline" size={20} color="#E74C3C" />
-                  <Text style={[styles.menuItemText, styles.menuItemDestructive]}>
-                    {isDeleting ? 'Deleting...' : 'Delete Comment'}
-                  </Text>
-                </Pressable>
-                <View style={styles.menuDivider} />
+                {showMenuForComment && user?.uid === showMenuForComment.authorUid && (
+                  <>
+                    <Pressable
+                      style={styles.menuItem}
+                      onPress={() => handleDeleteComment(showMenuForComment)}
+                      disabled={isDeleting}
+                    >
+                      <Ionicons name="trash-outline" size={20} color="#E74C3C" />
+                      <Text style={[styles.menuItemText, styles.menuItemDestructive]}>
+                        {isDeleting ? 'Deleting...' : 'Delete Comment'}
+                      </Text>
+                    </Pressable>
+                    <View style={styles.menuDivider} />
+                  </>
+                )}
+                {showMenuForComment && user?.uid !== showMenuForComment.authorUid && (
+                  <>
+                    <Pressable
+                      style={styles.menuItem}
+                      onPress={() => handleReportComment(showMenuForComment)}
+                    >
+                      <Ionicons name="flag-outline" size={20} color="#E74C3C" />
+                      <Text style={[styles.menuItemText, { color: '#E74C3C' }]}>Report Comment</Text>
+                    </Pressable>
+                    <View style={styles.menuDivider} />
+                  </>
+                )}
                 <Pressable style={styles.menuItem} onPress={() => setShowMenuForComment(null)}>
                   <Ionicons name="close-outline" size={20} color={colors.textMuted} />
                   <Text style={[styles.menuItemText, { color: colors.textMuted }]}>Cancel</Text>
                 </Pressable>
               </View>
             </Pressable>
+          </Modal>
+
+          {/* Report Modal */}
+          <Modal visible={showReportModal} transparent animationType="slide" onRequestClose={() => setShowReportModal(false)}>
+            <View style={styles.reportOverlay}>
+              <View style={styles.reportContent}>
+                <View style={styles.reportHeader}>
+                  <Text style={styles.reportTitle}>Report Comment</Text>
+                  <Pressable onPress={() => { setShowReportModal(false); setReportTargetComment(null); }}>
+                    <Ionicons name="close" size={24} color={colors.text} />
+                  </Pressable>
+                </View>
+                <ScrollView style={styles.reportScroll} showsVerticalScrollIndicator={false}>
+                  <Text style={styles.reportSubtitle}>Why are you reporting this comment?</Text>
+                  {[
+                    { value: 'spam', label: 'Spam', icon: 'mail-outline' },
+                    { value: 'harassment', label: 'Harassment or Bullying', icon: 'sad-outline' },
+                    { value: 'hate-speech', label: 'Hate Speech', icon: 'ban-outline' },
+                    { value: 'nudity', label: 'Nudity or Sexual Content', icon: 'eye-off-outline' },
+                    { value: 'violence', label: 'Violence or Harm', icon: 'warning-outline' },
+                    { value: 'misinformation', label: 'Misinformation', icon: 'information-circle-outline' },
+                    { value: 'other', label: 'Other', icon: 'ellipsis-horizontal-outline' },
+                  ].map((reason) => (
+                    <Pressable
+                      key={reason.value}
+                      style={[styles.reasonOption, reportReason === reason.value && styles.reasonOptionActive]}
+                      onPress={() => setReportReason(reason.value)}
+                    >
+                      <Ionicons name={reason.icon as any} size={20} color={reportReason === reason.value ? '#FFF' : colors.textSecondary} />
+                      <Text style={[styles.reasonOptionText, reportReason === reason.value && styles.reasonOptionTextActive]}>
+                        {reason.label}
+                      </Text>
+                      {reportReason === reason.value && <Ionicons name="checkmark-circle" size={20} color="#FFF" />}
+                    </Pressable>
+                  ))}
+                  {reportReason && (
+                    <>
+                      <Text style={[styles.reportSubtitle, { marginTop: spacing.md }]}>Additional details (optional)</Text>
+                      <TextInput
+                        style={styles.reportInput}
+                        value={reportDescription}
+                        onChangeText={setReportDescription}
+                        placeholder="Provide more context..."
+                        placeholderTextColor={colors.textMuted}
+                        multiline
+                        maxLength={500}
+                        textAlignVertical="top"
+                      />
+                      <Text style={styles.charCount}>{reportDescription.length}/500</Text>
+                    </>
+                  )}
+                </ScrollView>
+                <View style={styles.reportActions}>
+                  <Pressable style={[styles.reportBtn, styles.reportBtnCancel]} onPress={() => { setShowReportModal(false); setReportTargetComment(null); }}>
+                    <Text style={styles.reportBtnCancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.reportBtn, styles.reportBtnSubmit, !reportReason && styles.reportBtnDisabled]}
+                    onPress={submitReport}
+                    disabled={!reportReason || reporting}
+                  >
+                    <Text style={styles.reportBtnSubmitText}>{reporting ? 'Submitting...' : 'Submit Report'}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
           </Modal>
 
           {/* Input */}
@@ -638,4 +789,66 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
     marginHorizontal: spacing.lg,
   },
+
+  // Report Modal
+  reportOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  reportContent: {
+    backgroundColor: colors.background,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    maxHeight: '80%',
+  },
+  reportHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  reportTitle: { ...typography.heading, color: colors.text },
+  reportScroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, maxHeight: 350 },
+  reportSubtitle: { ...typography.subheading, color: colors.textSecondary, marginBottom: spacing.md },
+  reasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    marginBottom: spacing.xs,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  reasonOptionActive: { backgroundColor: '#E74C3C', borderColor: '#E74C3C' },
+  reasonOptionText: { ...typography.body, color: colors.text, flex: 1 },
+  reasonOptionTextActive: { color: '#FFF', fontWeight: '600' },
+  reportInput: {
+    ...typography.body,
+    color: colors.text,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    minHeight: 80,
+  },
+  charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs, marginBottom: spacing.md },
+  reportActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xl * 2,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  reportBtn: { flex: 1, padding: spacing.md, borderRadius: radius.md, alignItems: 'center' },
+  reportBtnCancel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  reportBtnCancelText: { ...typography.subheading, color: colors.textSecondary, fontWeight: '600' },
+  reportBtnSubmit: { backgroundColor: '#E74C3C' },
+  reportBtnSubmitText: { ...typography.subheading, color: '#FFF', fontWeight: '600' },
+  reportBtnDisabled: { opacity: 0.5 },
 });

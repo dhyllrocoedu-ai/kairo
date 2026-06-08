@@ -1012,3 +1012,190 @@ export function subscribeToGearProfile(
     callback(snap.data() as GearProfile);
   });
 }
+
+// ─── User Roles ───────────────────────────────────────────────────
+
+export async function getUserRole(uid: string): Promise<'user' | 'moderator' | 'admin'> {
+  const db = getDb();
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  if (!snap.exists()) return 'user';
+  return snap.data().role || 'user';
+}
+
+export async function setUserRole(uid: string, role: 'user' | 'moderator' | 'admin'): Promise<void> {
+  const db = getDb();
+  const userRef = doc(db, 'users', uid);
+  await updateDoc(userRef, { role });
+}
+
+// ─── Feedback System ──────────────────────────────────────────────
+
+export async function createFeedback(payload: {
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  type: 'bug' | 'feature' | 'general' | 'support';
+  subject: string;
+  message: string;
+  priority?: 'low' | 'medium' | 'high' | 'critical';
+}): Promise<string> {
+  const db = getDb();
+  const feedbackRef = collection(db, 'feedback');
+  const now = Timestamp.now();
+  
+  const docRef = await addDoc(feedbackRef, {
+    ...payload,
+    status: 'open',
+    createdAt: now,
+    updatedAt: now,
+  });
+  
+  return docRef.id;
+}
+
+export function subscribeToFeedback(
+  callback: (feedback: Array<{ id: string; [key: string]: any }>) => void,
+  statusFilter?: string,
+): () => void {
+  const db = getDb();
+  const feedbackRef = collection(db, 'feedback');
+  
+  let q;
+  if (statusFilter) {
+    q = query(feedbackRef, where('status', '==', statusFilter), orderBy('createdAt', 'desc'));
+  } else {
+    q = query(feedbackRef, orderBy('createdAt', 'desc'));
+  }
+  
+  return onSnapshot(q, (snapshot) => {
+    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    callback(items);
+  });
+}
+
+export async function updateFeedbackStatus(
+  feedbackId: string,
+  status: 'open' | 'in-progress' | 'resolved' | 'closed',
+  adminUid?: string,
+): Promise<void> {
+  const db = getDb();
+  const feedbackRef = doc(db, 'feedback', feedbackId);
+  const updates: any = { status, updatedAt: Timestamp.now() };
+  
+  if (status === 'resolved' && adminUid) {
+    updates.resolvedBy = adminUid;
+    updates.resolvedAt = Timestamp.now();
+  }
+  
+  await updateDoc(feedbackRef, updates);
+}
+
+export async function replyToFeedback(
+  feedbackId: string,
+  reply: string,
+  adminUid: string,
+): Promise<void> {
+  const db = getDb();
+  const feedbackRef = doc(db, 'feedback', feedbackId);
+  await updateDoc(feedbackRef, {
+    adminReply: reply,
+    adminReplyAt: Timestamp.now(),
+    status: 'resolved',
+    resolvedBy: adminUid,
+    resolvedAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+}
+
+// ─── Content Reporting System ─────────────────────────────────────
+
+export async function createReport(payload: {
+  reportedBy: string;
+  reportedByName: string;
+  targetId: string;
+  targetType: 'post' | 'comment' | 'user';
+  reason: 'spam' | 'harassment' | 'hate-speech' | 'nudity' | 'violence' | 'misinformation' | 'copyright' | 'other';
+  description?: string;
+}): Promise<string> {
+  const db = getDb();
+  const reportsRef = collection(db, 'reports');
+  const now = Timestamp.now();
+  
+  const docRef = await addDoc(reportsRef, {
+    ...payload,
+    status: 'pending',
+    createdAt: now,
+  });
+  
+  return docRef.id;
+}
+
+export function subscribeToReports(
+  callback: (reports: Array<{ id: string; [key: string]: any }>) => void,
+  statusFilter?: string,
+): () => void {
+  const db = getDb();
+  const reportsRef = collection(db, 'reports');
+  
+  let q;
+  if (statusFilter) {
+    q = query(reportsRef, where('status', '==', statusFilter), orderBy('createdAt', 'desc'));
+  } else {
+    q = query(reportsRef, orderBy('createdAt', 'desc'));
+  }
+  
+  return onSnapshot(q, (snapshot) => {
+    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    callback(items);
+  });
+}
+
+export async function updateReportStatus(
+  reportId: string,
+  status: 'pending' | 'reviewed' | 'action-taken' | 'dismissed',
+  reviewedBy: string,
+  actionTaken?: 'none' | 'content-removed' | 'user-warned' | 'user-banned',
+): Promise<void> {
+  const db = getDb();
+  const reportRef = doc(db, 'reports', reportId);
+  const updates: any = {
+    status,
+    reviewedBy,
+    reviewedAt: Timestamp.now(),
+  };
+  
+  if (actionTaken) {
+    updates.actionTaken = actionTaken;
+  }
+  
+  await updateDoc(reportRef, updates);
+}
+
+// ─── Admin Stats ──────────────────────────────────────────────────
+
+export async function getAdminStats(): Promise<{
+  totalUsers: number;
+  totalPosts: number;
+  openFeedback: number;
+  pendingReports: number;
+}> {
+  const db = getDb();
+  
+  // Get counts from collections
+  const usersSnap = await getDocs(collection(db, 'users'));
+  const postsSnap = await getDocs(collection(db, 'posts'));
+  
+  const feedbackQ = query(collection(db, 'feedback'), where('status', 'in', ['open', 'in-progress']));
+  const feedbackSnap = await getDocs(feedbackQ);
+  
+  const reportsQ = query(collection(db, 'reports'), where('status', '==', 'pending'));
+  const reportsSnap = await getDocs(reportsQ);
+  
+  return {
+    totalUsers: usersSnap.size,
+    totalPosts: postsSnap.size,
+    openFeedback: feedbackSnap.size,
+    pendingReports: reportsSnap.size,
+  };
+}

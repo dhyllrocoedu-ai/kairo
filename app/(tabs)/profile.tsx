@@ -717,6 +717,40 @@ export default function ProfileScreen() {
               />
             </ProfileSection>
 
+            {/* ─── Support & Admin ──────────────────────────────── */}
+            <ProfileSection title="Support" icon="help-circle">
+              <SettingRow
+                label="Send Feedback"
+                description="Share your thoughts or report issues"
+                icon="chatbubbles"
+                iconColor={colors.primary}
+                showChevron
+                onPress={() => router.push('/feedback' as any)}
+                isFirst
+              />
+              {(profile?.role === 'admin' || profile?.role === 'moderator') && (
+                <SettingRow
+                  label="Admin Panel"
+                  description="Manage reports, feedback, and users"
+                  icon="shield-checkmark"
+                  iconColor={colors.success}
+                  showChevron
+                  onPress={() => router.push('/admin' as any)}
+                  isLast
+                />
+              )}
+              {!(profile?.role === 'admin' || profile?.role === 'moderator') && (
+                <SettingRow
+                  label="Help Center"
+                  description="FAQs and support resources"
+                  icon="book"
+                  iconColor={colors.accent}
+                  showChevron
+                  isLast
+                />
+              )}
+            </ProfileSection>
+
             {/* ─── Sign Out ─────────────────────────────────────── */}
             <Pressable style={styles.logoutButton} onPress={handleLogout}>
               <Ionicons name="log-out-outline" size={20} color={colors.primary} />

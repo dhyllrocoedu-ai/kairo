@@ -115,6 +115,7 @@ export type AccountVisibility = 'public' | 'private' | 'hidden';
 export type AppTheme = 'light' | 'dark' | 'system';
 export type DateFormat = 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
 export type VerificationStatus = 'verified' | 'pending' | 'unverified';
+export type UserRole = 'user' | 'moderator' | 'admin';
 
 export interface UserProfile {
   // Identity & Public Details
@@ -125,6 +126,7 @@ export interface UserProfile {
   bio: string;
   photoURL?: string;
   verificationStatus: VerificationStatus;
+  role?: UserRole;
 
   // Contact & Account Credentials
   email: string;
@@ -289,4 +291,64 @@ export interface AppNotification {
   read: boolean;
   actionUrl?: string;
   metadata?: Record<string, any>;
+}
+
+// ─── Admin & Moderation Types ────────────────────────────────────
+
+export type FeedbackType = 'bug' | 'feature' | 'general' | 'support';
+export type FeedbackStatus = 'open' | 'in-progress' | 'resolved' | 'closed';
+
+export interface Feedback {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  type: FeedbackType;
+  subject: string;
+  message: string;
+  status: FeedbackStatus;
+  priority?: 'low' | 'medium' | 'high' | 'critical';
+  adminReply?: string;
+  adminReplyAt?: any; // Timestamp
+  resolvedBy?: string;
+  resolvedAt?: any; // Timestamp
+  createdAt: any; // Timestamp
+  updatedAt: any; // Timestamp
+}
+
+export type ReportReason = 
+  | 'spam'
+  | 'harassment'
+  | 'hate-speech'
+  | 'nudity'
+  | 'violence'
+  | 'misinformation'
+  | 'copyright'
+  | 'other';
+
+export type ReportTargetType = 'post' | 'comment' | 'user';
+export type ReportStatus = 'pending' | 'reviewed' | 'action-taken' | 'dismissed';
+
+export interface ContentReport {
+  id: string;
+  reportedBy: string;
+  reportedByName: string;
+  targetId: string; // postId, commentId, or userId
+  targetType: ReportTargetType;
+  reason: ReportReason;
+  description?: string;
+  status: ReportStatus;
+  reviewedBy?: string; // admin/mod uid
+  reviewedAt?: any; // Timestamp
+  actionTaken?: 'none' | 'content-removed' | 'user-warned' | 'user-banned';
+  createdAt: any; // Timestamp
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  totalPosts: number;
+  totalComments: number;
+  openFeedback: number;
+  pendingReports: number;
+  activeUsers24h: number;
 }

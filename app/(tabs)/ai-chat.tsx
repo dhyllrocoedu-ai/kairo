@@ -7,11 +7,11 @@ import {
   Alert,
   FlatList,
   Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  TouchableWithoutFeedback,
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -198,7 +198,11 @@ export default function AIChatScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
+    >
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
         <View style={styles.headerInfo}>
@@ -217,102 +221,85 @@ export default function AIChatScreen() {
         </Pressable>
       </View>
 
-      {/* Messages List */}
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View style={styles.messagesContainer}>
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            inverted
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
-            scrollEnabled={true}
-            onScrollBeginDrag={Keyboard.dismiss}
-            contentContainerStyle={[
-              styles.messagesList,
-              { paddingBottom: 90 + (Platform.OS === 'android' ? keyboardHeight : 0) }
-            ]}
-            renderItem={({ item }) => {
-              const isMine = item.senderUid === 'user';
-              return (
-                <View style={[styles.messageRow, isMine ? styles.messageRowMine : styles.messageRowOther]}>
-                  {!isMine && (
-                    <View style={styles.aiAvatar}>
-                      <Ionicons name="sparkles" size={14} color={colors.accent} />
-                    </View>
-                  )}
-                  <View style={[styles.messageBubble, isMine ? styles.messageBubbleMine : styles.messageBubbleOther]}>
-                    <Text style={[styles.messageText, isMine ? styles.messageTextMine : styles.messageTextOther]}>
-                      {item.text}
-                    </Text>
-                    <Text style={[styles.messageTime, isMine ? styles.timeMine : styles.timeOther]}>
-                      {formatMessageTime(item.timestamp)}
-                    </Text>
+      {/* Messages List - takes remaining space */}
+      <View style={styles.messagesContainer}>
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          inverted
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.messagesList}
+          renderItem={({ item }) => {
+            const isMine = item.senderUid === 'user';
+            return (
+              <View style={[styles.messageRow, isMine ? styles.messageRowMine : styles.messageRowOther]}>
+                {!isMine && (
+                  <View style={styles.aiAvatar}>
+                    <Ionicons name="sparkles" size={14} color={colors.accent} />
                   </View>
-                  {isMine && <View style={styles.avatarPlaceholder} />}
+                )}
+                <View style={[styles.messageBubble, isMine ? styles.messageBubbleMine : styles.messageBubbleOther]}>
+                  <Text style={[styles.messageText, isMine ? styles.messageTextMine : styles.messageTextOther]}>
+                    {item.text}
+                  </Text>
+                  <Text style={[styles.messageTime, isMine ? styles.timeMine : styles.timeOther]}>
+                    {formatMessageTime(item.timestamp)}
+                  </Text>
                 </View>
-              );
-            }}
-            ListFooterComponent={
-              messages.length <= 2 ? (
-                <View style={styles.quickPromptsContainer}>
-                  <Text style={styles.quickPromptsTitle}>Quick Prompts</Text>
-                  <View style={styles.quickPromptsGrid}>
-                    {QUICK_PROMPTS.map((prompt, index) => (
-                      <Pressable
-                        key={index}
-                        style={[styles.quickPromptButton, loading && styles.quickPromptButtonDisabled]}
-                        onPress={() => handleQuickPrompt(prompt.prompt)}
-                        disabled={loading}
-                      >
-                        <Text style={styles.quickPromptText}>{prompt.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-              ) : null
-            }
-          />
-
-          {/* Typing Indicator */}
-          {loading && (
-            <View style={styles.typingIndicator}>
-              <View style={styles.aiAvatarSmall}>
-                <Ionicons name="sparkles" size={12} color={colors.accent} />
+                {isMine && <View style={styles.avatarPlaceholder} />}
               </View>
-              <View style={styles.typingBubble}>
-                <View style={styles.typingDots}>
-                  <View style={[styles.typingDot, styles.typingDot1]} />
-                  <View style={[styles.typingDot, styles.typingDot2]} />
-                  <View style={[styles.typingDot, styles.typingDot3]} />
+            );
+          }}
+          ListFooterComponent={
+            messages.length <= 2 ? (
+              <View style={styles.quickPromptsContainer}>
+                <Text style={styles.quickPromptsTitle}>Quick Prompts</Text>
+                <View style={styles.quickPromptsGrid}>
+                  {QUICK_PROMPTS.map((prompt, index) => (
+                    <Pressable
+                      key={index}
+                      style={[styles.quickPromptButton, loading && styles.quickPromptButtonDisabled]}
+                      onPress={() => handleQuickPrompt(prompt.prompt)}
+                      disabled={loading}
+                    >
+                      <Text style={styles.quickPromptText}>{prompt.label}</Text>
+                    </Pressable>
+                  ))}
                 </View>
+              </View>
+            ) : null
+          }
+        />
+
+        {/* Typing Indicator */}
+        {loading && (
+          <View style={styles.typingIndicator}>
+            <View style={styles.aiAvatarSmall}>
+              <Ionicons name="sparkles" size={12} color={colors.accent} />
+            </View>
+            <View style={styles.typingBubble}>
+              <View style={styles.typingDots}>
+                <View style={[styles.typingDot, styles.typingDot1]} />
+                <View style={[styles.typingDot, styles.typingDot2]} />
+                <View style={[styles.typingDot, styles.typingDot3]} />
               </View>
             </View>
-          )}
-        </View>
-      </TouchableWithoutFeedback>
-
-      {/* Input Area - positioned absolutely above keyboard */}
-      <View 
-        style={[
-          styles.inputContainer,
-          Platform.OS === 'android' && keyboardHeight > 0 && {
-            bottom: keyboardHeight,
-          }
-        ]}
-        pointerEvents="box-none"
-      >
-        <View style={styles.inputWrapper} pointerEvents="auto">
-          <ChatInput 
-            onSend={handleSend} 
-            disabled={loading} 
-            showAttachment={false} 
-          />
-        </View>
+          </View>
+        )}
       </View>
-    </View>
+
+      {/* Input Area - sits below messages naturally */}
+      <View style={styles.inputContainer}>
+        <ChatInput 
+          onSend={handleSend} 
+          disabled={loading} 
+          showAttachment={false} 
+        />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -370,11 +357,13 @@ const styles = StyleSheet.create({
   },
   messagesContainer: {
     flex: 1,
+    overflow: 'hidden',
   },
   messagesList: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
+    flexGrow: 1,
   },
   messageRow: {
     flexDirection: 'row',
@@ -490,19 +479,7 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   inputContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'transparent',
-    zIndex: 100,
-  },
-  inputWrapper: {
     backgroundColor: colors.background,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
   },
   quickPromptsContainer: {
     paddingVertical: spacing.md,

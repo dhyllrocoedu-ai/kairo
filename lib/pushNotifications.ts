@@ -1,19 +1,32 @@
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { getApps } from 'firebase/app';
 import { doc, getFirestore, setDoc, Timestamp } from 'firebase/firestore';
 import { Platform } from 'react-native';
 
-// Configure how notifications are handled when the app is in the foreground
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+// Lazy import expo-notifications to avoid Expo Go errors during module load
+let Notifications: typeof import('expo-notifications') | null = null;
+
+function getNotifications(): typeof import('expo-notifications') | null {
+  if (Notifications) return Notifications;
+  try {
+    const Notifs = require('expo-notifications');
+    Notifications = Notifs;
+    // Configure how notifications are handled when the app is in the foreground
+    Notifs.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+    return Notifs;
+  } catch {
+    console.log('[PushNotifications] expo-notifications not available');
+    return null;
+  }
+}
 
 /**
  * Check if running in Expo Go (push notifications not fully supported)
@@ -33,65 +46,58 @@ function isExpoGo(): boolean {
  * Returns null if permissions are denied or on unsupported platforms.
  */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  let token: string | null = null;
-
   // Skip push notifications in Expo Go (not fully supported)
   if (isExpoGo()) {
-    console.log('[PushNotifications] Running in Expo Go - push notifications are limited. Use a development build for full support.');
     return null;
   }
 
+  const Notifs = getNotifications();
+  if (!Notifs) {
+    return null;
+  }
+
+  let token: string | null = null;
+
   if (Platform.OS === 'android') {
     try {
-      await Notifications.setNotificationChannelAsync('default', {
+      await Notifs.setNotificationChannelAsync('default', {
         name: 'default',
-        importance: Notifications.AndroidImportance.MAX,
+        importance: Notifs.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#007AFF',
       });
     } catch (error) {
-      console.warn('[PushNotifications] Failed to set notification channel:', error);
+      // Silently ignore - notification channel setup is best effort
     }
   }
 
   if (Device.isDevice) {
     try {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      const { status: existingStatus } = await Notifs.getPermissionsAsync();
       let finalStatus = existingStatus;
 
       if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
+        const { status } = await Notifs.requestPermissionsAsync();
         finalStatus = status;
       }
 
       if (finalStatus !== 'granted') {
-        console.log('[PushNotifications] Push notification permission denied');
         return null;
       }
 
       const projectId = process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID;
       if (!projectId) {
-        console.warn('[PushNotifications] EXPO_PUBLIC_FIREBASE_PROJECT_ID not configured');
         return null;
       }
 
-      const response = await Notifications.getExpoPushTokenAsync({
+      const response = await Notifs.getExpoPushTokenAsync({
         projectId,
       });
       token = response.data;
-      console.log('[PushNotifications] Push token registered successfully');
     } catch (error: any) {
-      // Gracefully handle Expo Go and other errors
-      const errorMsg = error?.message || '';
-      if (errorMsg.includes('Expo Go') || errorMsg.includes('VALIDATION_ERROR')) {
-        console.log('[PushNotifications] Push notifications not available in Expo Go. Use a development build instead.');
-      } else {
-        console.error('[PushNotifications] Failed to get Expo push token:', error);
-      }
+      // Silently handle Expo Go and other errors
       return null;
     }
-  } else {
-    console.log('[PushNotifications] Push notifications not supported on simulators/emulators');
   }
 
   return token;
@@ -141,9 +147,11 @@ export async function removePushToken(userId: string): Promise<void> {
  * Returns the subscription for cleanup.
  */
 export function setupNotificationResponseListener(
-  onResponseReceived: (response: Notifications.NotificationResponse) => void,
-): Notifications.Subscription {
-  return Notifications.addNotificationResponseReceivedListener((response) => {
+  onResponseReceived: (response: any) => void,
+): any {
+  const Notifs = getNotifications();
+  if (!Notifs) return { remove: () => {} };
+  return Notifs.addNotificationResponseReceivedListener((response) => {
     onResponseReceived(response);
   });
 }
@@ -153,9 +161,11 @@ export function setupNotificationResponseListener(
  * Returns the subscription for cleanup.
  */
 export function setupForegroundNotificationListener(
-  onNotificationReceived: (notification: Notifications.Notification) => void,
-): Notifications.Subscription {
-  return Notifications.addNotificationReceivedListener((notification) => {
+  onNotificationReceived: (notification: any) => void,
+): any {
+  const Notifs = getNotifications();
+  if (!Notifs) return { remove: () => {} };
+  return Notifs.addNotificationReceivedListener((notification) => {
     onNotificationReceived(notification);
   });
 }
@@ -164,7 +174,9 @@ export function setupForegroundNotificationListener(
  * Send a local notification (for testing purposes).
  */
 export async function scheduleLocalNotification(title: string, body: string, data?: Record<string, any>): Promise<string> {
-  return Notifications.scheduleNotificationAsync({
+  const Notifs = getNotifications();
+  if (!Notifs) return '';
+  return Notifs.scheduleNotificationAsync({
     content: {
       title,
       body,
@@ -179,7 +191,9 @@ export async function scheduleLocalNotification(title: string, body: string, dat
  * Get the current notification permissions status.
  */
 export async function getNotificationPermissionsStatus(): Promise<'granted' | 'denied' | 'undetermined'> {
-  const { status } = await Notifications.getPermissionsAsync();
+  const Notifs = getNotifications();
+  if (!Notifs) return 'undetermined';
+  const { status } = await Notifs.getPermissionsAsync();
   return status;
 }
 
@@ -187,12 +201,16 @@ export async function getNotificationPermissionsStatus(): Promise<'granted' | 'd
  * Clear all notifications from the notification tray.
  */
 export async function clearAllNotifications(): Promise<void> {
-  await Notifications.dismissAllNotificationsAsync();
+  const Notifs = getNotifications();
+  if (!Notifs) return;
+  await Notifs.dismissAllNotificationsAsync();
 }
 
 /**
  * Set the app badge count (iOS).
  */
 export async function setBadgeCount(count: number): Promise<void> {
-  await Notifications.setBadgeCountAsync(count);
+  const Notifs = getNotifications();
+  if (!Notifs) return;
+  await Notifs.setBadgeCountAsync(count);
 }

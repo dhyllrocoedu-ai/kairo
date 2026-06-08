@@ -1,7 +1,7 @@
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { base64ToImageUri, isBase64Image } from '@/lib/imageUtils';
-import { deletePost, toggleLikePost, toggleSavePost } from '@/lib/social';
+import { createReport, deletePost, toggleLikePost, toggleSavePost } from '@/lib/social';
 import type { Post } from '@/types/social';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -14,8 +14,10 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -38,6 +40,10 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
   const [showHeart, setShowHeart] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportReason, setReportReason] = useState<string>('');
+  const [reportDescription, setReportDescription] = useState('');
+  const [reporting, setReporting] = useState(false);
   const heartScale = new Animated.Value(0);
   const heartOpacity = new Animated.Value(0);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -47,11 +53,8 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
 
   async function handleLike() {
     if (!user) return;
-
-    // Optimistic update
     setLiked(!hasLiked);
     setLikesCount(hasLiked ? likesCount - 1 : likesCount + 1);
-
     try {
       await toggleLikePost(
         post.id,
@@ -60,7 +63,6 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
         user.photoURL || undefined,
       );
     } catch {
-      // Revert on error
       setLiked(hasLiked);
       setLikesCount(post.likesCount);
     }
@@ -68,7 +70,6 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
 
   async function handleSave() {
     if (!user) return;
-
     setSaved(!saved);
     try {
       await toggleSavePost(post.id, user.uid);
@@ -109,9 +110,40 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
     );
   }
 
+  function handleReport() {
+    setShowMenu(false);
+    setReportReason('');
+    setReportDescription('');
+    setShowReportModal(true);
+  }
+
+  async function submitReport() {
+    if (!user || !reportReason) {
+      Alert.alert('Reason Required', 'Please select a reason for reporting.');
+      return;
+    }
+    setReporting(true);
+    try {
+      await createReport({
+        reportedBy: user.uid,
+        reportedByName: user.displayName || 'Anonymous',
+        targetId: post.id,
+        targetType: 'post',
+        reason: reportReason as any,
+        description: reportDescription.trim() || undefined,
+      });
+      setShowReportModal(false);
+      Alert.alert('Report Submitted', 'Thank you for your report. Our team will review it.');
+    } catch (error) {
+      console.error('Failed to submit report:', error);
+      Alert.alert('Error', 'Failed to submit report. Please try again.');
+    } finally {
+      setReporting(false);
+    }
+  }
+
   function handleDoubleTap() {
     if (!user) return;
-
     if (!hasLiked) {
       setLiked(true);
       setLikesCount(likesCount + 1);
@@ -125,12 +157,9 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
         setLikesCount(post.likesCount);
       });
     }
-
-    // Show heart animation
     setShowHeart(true);
     heartScale.setValue(0);
     heartOpacity.setValue(1);
-
     Animated.parallel([
       Animated.spring(heartScale, {
         toValue: 1,
@@ -157,7 +186,6 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
-
     if (diffMins < 1) return 'Just now';
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
@@ -205,23 +233,16 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
               <Ionicons name="image-outline" size={48} color={colors.textMuted} />
             </View>
           )}
-
-          {/* Heart Animation Overlay */}
           {showHeart && (
             <Animated.View
               style={[
                 styles.heartOverlay,
-                {
-                  transform: [{ scale: heartScale }],
-                  opacity: heartOpacity,
-                },
+                { transform: [{ scale: heartScale }], opacity: heartOpacity },
               ]}
             >
               <Ionicons name="heart" size={80} color="#FFF" />
             </Animated.View>
           )}
-
-          {/* Image Pagination Dots */}
           {post.images && post.images.length > 1 && (
             <View style={styles.pagination}>
               {post.images.map((_, index) => (
@@ -255,13 +276,13 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
             <Ionicons name="paper-plane-outline" size={22} color={colors.text} />
           </Pressable>
         </View>
-          <Pressable style={styles.actionButton} onPress={handleSave}>
-            <Ionicons
-              name={saved ? 'bookmark' : 'bookmark-outline'}
-              size={22}
-              color={saved ? colors.primary : colors.text}
-            />
-          </Pressable>
+        <Pressable style={styles.actionButton} onPress={handleSave}>
+          <Ionicons
+            name={saved ? 'bookmark' : 'bookmark-outline'}
+            size={22}
+            color={saved ? colors.primary : colors.text}
+          />
+        </Pressable>
       </View>
 
       {/* Likes */}
@@ -337,12 +358,7 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
       )}
 
       {/* More Options Menu */}
-      <Modal
-        visible={showMenu}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowMenu(false)}
-      >
+      <Modal visible={showMenu} transparent animationType="fade" onRequestClose={() => setShowMenu(false)}>
         <Pressable style={styles.menuOverlay} onPress={() => setShowMenu(false)}>
           <View style={styles.menuContent}>
             {isOwner && (
@@ -361,12 +377,88 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
                 <View style={styles.menuDivider} />
               </>
             )}
+            {!isOwner && (
+              <>
+                <Pressable style={styles.menuItem} onPress={handleReport}>
+                  <Ionicons name="flag-outline" size={20} color="#E74C3C" />
+                  <Text style={[styles.menuItemText, { color: '#E74C3C' }]}>Report Post</Text>
+                </Pressable>
+                <View style={styles.menuDivider} />
+              </>
+            )}
             <Pressable style={styles.menuItem} onPress={() => setShowMenu(false)}>
               <Ionicons name="close-outline" size={20} color={colors.textMuted} />
               <Text style={[styles.menuItemText, { color: colors.textMuted }]}>Cancel</Text>
             </Pressable>
           </View>
         </Pressable>
+      </Modal>
+
+      {/* Report Modal */}
+      <Modal visible={showReportModal} transparent animationType="slide" onRequestClose={() => setShowReportModal(false)}>
+        <View style={styles.reportOverlay}>
+          <View style={styles.reportContent}>
+            <View style={styles.reportHeader}>
+              <Text style={styles.reportTitle}>Report Post</Text>
+              <Pressable onPress={() => setShowReportModal(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </Pressable>
+            </View>
+            <ScrollView style={styles.reportScroll} showsVerticalScrollIndicator={false}>
+              <Text style={styles.reportSubtitle}>Why are you reporting this post?</Text>
+              {[
+                { value: 'spam', label: 'Spam', icon: 'mail-outline' },
+                { value: 'harassment', label: 'Harassment or Bullying', icon: 'sad-outline' },
+                { value: 'hate-speech', label: 'Hate Speech', icon: 'ban-outline' },
+                { value: 'nudity', label: 'Nudity or Sexual Content', icon: 'eye-off-outline' },
+                { value: 'violence', label: 'Violence or Harm', icon: 'warning-outline' },
+                { value: 'misinformation', label: 'Misinformation', icon: 'information-circle-outline' },
+                { value: 'copyright', label: 'Copyright Violation', icon: 'document-text-outline' },
+                { value: 'other', label: 'Other', icon: 'ellipsis-horizontal-outline' },
+              ].map((reason) => (
+                <Pressable
+                  key={reason.value}
+                  style={[styles.reasonOption, reportReason === reason.value && styles.reasonOptionActive]}
+                  onPress={() => setReportReason(reason.value)}
+                >
+                  <Ionicons name={reason.icon as any} size={20} color={reportReason === reason.value ? '#FFF' : colors.textSecondary} />
+                  <Text style={[styles.reasonOptionText, reportReason === reason.value && styles.reasonOptionTextActive]}>
+                    {reason.label}
+                  </Text>
+                  {reportReason === reason.value && <Ionicons name="checkmark-circle" size={20} color="#FFF" />}
+                </Pressable>
+              ))}
+              {reportReason && (
+                <>
+                  <Text style={[styles.reportSubtitle, { marginTop: spacing.md }]}>Additional details (optional)</Text>
+                  <TextInput
+                    style={styles.reportInput}
+                    value={reportDescription}
+                    onChangeText={setReportDescription}
+                    placeholder="Provide more context about your report..."
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    maxLength={500}
+                    textAlignVertical="top"
+                  />
+                  <Text style={styles.charCount}>{reportDescription.length}/500</Text>
+                </>
+              )}
+            </ScrollView>
+            <View style={styles.reportActions}>
+              <Pressable style={[styles.reportBtn, styles.reportBtnCancel]} onPress={() => setShowReportModal(false)}>
+                <Text style={styles.reportBtnCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.reportBtn, styles.reportBtnSubmit, !reportReason && styles.reportBtnDisabled]}
+                onPress={submitReport}
+                disabled={!reportReason || reporting}
+              >
+                <Text style={styles.reportBtnSubmitText}>{reporting ? 'Submitting...' : 'Submit Report'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -382,236 +474,127 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     overflow: 'hidden',
   },
-
-  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: spacing.md,
   },
-  authorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
-  },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
   avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 36, height: 36, borderRadius: 18,
     backgroundColor: colors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
-  avatarImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  authorInfo: {
-    flex: 1,
-  },
-  authorName: {
-    ...typography.label,
-    color: colors.text,
-    fontWeight: '600',
-  },
-  location: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  moreButton: {
-    padding: spacing.xs,
-  },
-
-  // Image
-  imageContainer: {
-    position: 'relative',
-  },
-  image: {
-    width: CARD_WIDTH,
-    height: CARD_WIDTH,
-    backgroundColor: colors.surfaceElevated,
-  },
-  imagePlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  avatarImage: { width: 36, height: 36, borderRadius: 18 },
+  authorInfo: { flex: 1 },
+  authorName: { ...typography.label, color: colors.text, fontWeight: '600' },
+  location: { ...typography.caption, color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  moreButton: { padding: spacing.xs },
+  imageContainer: { position: 'relative' },
+  image: { width: CARD_WIDTH, height: CARD_WIDTH, backgroundColor: colors.surfaceElevated },
+  imagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
   heartOverlay: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    marginLeft: -40,
-    marginTop: -40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    position: 'absolute', top: '50%', left: '50%',
+    marginLeft: -40, marginTop: -40,
+    alignItems: 'center', justifyContent: 'center',
   },
   pagination: {
-    position: 'absolute',
-    bottom: spacing.sm,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 4,
+    position: 'absolute', bottom: spacing.sm, left: 0, right: 0,
+    flexDirection: 'row', justifyContent: 'center', gap: 4,
   },
-  paginationDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-  paginationDotActive: {
-    backgroundColor: '#FFF',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-
-  // Actions
+  paginationDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' },
+  paginationDotActive: { backgroundColor: '#FFF', width: 8, height: 8, borderRadius: 4 },
   actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.md, paddingTop: spacing.md,
   },
-  actionsLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  actionButton: {
-    padding: spacing.xs,
-  },
-
-  // Likes
-  likesRow: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-  },
-  likesText: {
-    ...typography.label,
-    color: colors.text,
-    fontWeight: '600',
-  },
-
-  // Caption
-  captionRow: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-  },
-  caption: {
-    ...typography.body,
-    color: colors.text,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  captionAuthor: {
-    fontWeight: '600',
-  },
-
-  // Comments
-  commentsRow: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-  },
-  commentsText: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-
-  // Timestamp
+  actionsLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  actionButton: { padding: spacing.xs },
+  likesRow: { paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  likesText: { ...typography.label, color: colors.text, fontWeight: '600' },
+  captionRow: { paddingHorizontal: spacing.md, paddingTop: spacing.xs },
+  caption: { ...typography.body, color: colors.text, fontSize: 14, lineHeight: 20 },
+  captionAuthor: { fontWeight: '600' },
+  commentsRow: { paddingHorizontal: spacing.md, paddingTop: spacing.xs },
+  commentsText: { ...typography.caption, color: colors.textMuted },
   timestamp: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 10,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
+    ...typography.caption, color: colors.textMuted, fontSize: 10,
+    paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.md,
     textTransform: 'uppercase',
   },
-
-  // EXIF Bar
   exifBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
     backgroundColor: colors.surfaceElevated,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border,
   },
-  exifItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
+  exifItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   exifText: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    fontSize: 11,
+    ...typography.caption, color: colors.textSecondary, fontSize: 11,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-
-  // Category Tag
   categoryTag: {
-    position: 'absolute',
-    top: spacing.md + 44,
-    right: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radius.full,
+    position: 'absolute', top: spacing.md + 44, right: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.full,
   },
   categoryTagText: {
-    ...typography.caption,
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    ...typography.caption, color: '#FFF', fontSize: 10, fontWeight: '700',
+    textTransform: 'uppercase', letterSpacing: 0.5,
   },
-
-  // More Menu
-  menuOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
+  menuOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   menuContent: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
     paddingBottom: spacing.xl * 2,
   },
   menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.lg,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.lg,
   },
-  menuItemText: {
-    ...typography.subheading,
-    color: colors.text,
+  menuItemText: { ...typography.subheading, color: colors.text },
+  menuItemDestructive: { color: '#E74C3C', fontWeight: '600' },
+  menuDivider: { height: 1, backgroundColor: colors.border, marginHorizontal: spacing.lg },
+
+  // Report Modal
+  reportOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  reportContent: {
+    backgroundColor: colors.background,
+    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
+    maxHeight: '80%',
   },
-  menuItemDestructive: {
-    color: '#E74C3C',
-    fontWeight: '600',
+  reportHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md,
+    borderBottomWidth: 1, borderColor: colors.border,
   },
-  menuDivider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginHorizontal: spacing.lg,
+  reportTitle: { ...typography.heading, color: colors.text },
+  reportScroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, maxHeight: 400 },
+  reportSubtitle: { ...typography.subheading, color: colors.textSecondary, marginBottom: spacing.md },
+  reasonOption: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.xs,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
+  reasonOptionActive: { backgroundColor: '#E74C3C', borderColor: '#E74C3C' },
+  reasonOptionText: { ...typography.body, color: colors.text, flex: 1 },
+  reasonOptionTextActive: { color: '#FFF', fontWeight: '600' },
+  reportInput: {
+    ...typography.body, color: colors.text,
+    backgroundColor: colors.surface, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, padding: spacing.md, minHeight: 80,
+  },
+  charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs, marginBottom: spacing.md },
+  reportActions: {
+    flexDirection: 'row', gap: spacing.md,
+    paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl * 2,
+    borderTopWidth: 1, borderColor: colors.border,
+  },
+  reportBtn: { flex: 1, padding: spacing.md, borderRadius: radius.md, alignItems: 'center' },
+  reportBtnCancel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  reportBtnCancelText: { ...typography.subheading, color: colors.textSecondary, fontWeight: '600' },
+  reportBtnSubmit: { backgroundColor: '#E74C3C' },
+  reportBtnSubmitText: { ...typography.subheading, color: '#FFF', fontWeight: '600' },
+  reportBtnDisabled: { opacity: 0.5 },
 });
