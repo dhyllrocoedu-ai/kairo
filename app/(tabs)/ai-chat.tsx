@@ -286,7 +286,7 @@ export default function AIChatScreen() {
         )}
       </View>
 
-      {/* Input Area - fixed at bottom, pushed up by keyboard padding on container */}
+      {/* Input Area - pushed up by keyboard padding on container */}
       <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         <ChatInput 
           onSend={handleSend} 

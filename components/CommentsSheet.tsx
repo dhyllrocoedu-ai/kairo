@@ -9,9 +9,7 @@ import {
   Animated,
   Dimensions,
   Image,
-  Keyboard,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +45,6 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
   const slideAnim = useRef(new Animated.Value(SHEET_HEIGHT)).current;
   const inputRef = useRef<TextInput>(null);
   const scrollViewRef = useRef<ScrollView>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     if (!postId) return;
@@ -75,25 +72,6 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       }).start();
     }
   }, [visible, slideAnim]);
-
-  // Handle keyboard show/hide to adjust sheet
-  useEffect(() => {
-    const showSubscription = Keyboard.addListener('keyboardDidShow', (e) => {
-      setKeyboardHeight(e.endCoordinates.height);
-      // Scroll to bottom when keyboard appears
-      setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    });
-    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, []);
 
   async function handleSendComment() {
     if (!user || !newComment.trim()) return;
@@ -123,10 +101,6 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       await createComment(commentData, postAuthorUid, postImages);
       setNewComment('');
       setReplyingTo(null);
-      // Scroll to bottom to show the new comment
-      setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 300);
     } catch (error) {
       console.error('Failed to post comment:', error);
     } finally {
@@ -294,9 +268,6 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
         styles.sheet, 
         { 
           transform: [{ translateY: slideAnim }],
-          // On Android, move the sheet up AND increase height so input stays visible
-          bottom: Platform.OS === 'android' ? keyboardHeight : 0,
-          height: Platform.OS === 'android' ? SHEET_HEIGHT + keyboardHeight : SHEET_HEIGHT,
         }
       ]}>
         <View style={styles.sheetContent}>
