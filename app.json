@@ -1,10 +1,10 @@
 {
   "expo": {
     "name": "Kairo",
-    "slug": "kairo",
-    "version": "1.0.0",
+    "slug": "infomakina",
+    "version": "1.1.0",
     "orientation": "portrait",
-    "icon": "./assets/images/app_logo.png",
+    "icon": "./assets/images/app_logo_new.png",
     "scheme": "kairo",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -23,14 +23,14 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/app_logo.png"
+      "favicon": "./assets/images/app_logo_new.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/app_logo.png",
+          "image": "./assets/images/app_logo_new.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#0B0C10",

@@ -15,17 +15,20 @@ import {
   Alert,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function MessagesScreen() {
   const { user } = useAuth();
   const [chats, setChats] = useState<Chat[]>([]);
   const [loading, setLoading] = useState(true);
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
 
   useEffect(() => {
     if (!user?.uid) {
@@ -173,7 +176,10 @@ export default function MessagesScreen() {
             />
           )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: isAndroid ? Math.max(insets.bottom + spacing.xl, spacing.xl * 2) : spacing.xl * 2 }
+          ]}
         />
       )}
     </SafeAreaView>

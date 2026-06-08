@@ -12,13 +12,14 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
 const EXPLORE_GRID_SPACING = 2;
@@ -40,6 +41,8 @@ export default function ExploreScreen() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
 
   // Load trending posts
   useEffect(() => {
@@ -96,6 +99,9 @@ export default function ExploreScreen() {
     postRows.push(displayPosts.slice(i, i + EXPLORE_COLUMN_COUNT));
   }
 
+  // Calculate bottom padding for Android navigation bar
+  const bottomPadding = isAndroid ? Math.max(insets.bottom + spacing.xl, spacing.xl * 3) : spacing.xl * 3;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScreenHeader title="Explore" subtitle="Discover trending content" />
@@ -149,7 +155,7 @@ export default function ExploreScreen() {
         </Pressable>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}>
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.primary} />

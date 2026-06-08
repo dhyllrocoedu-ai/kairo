@@ -367,6 +367,8 @@ export async function createComment(payload: CommentCreatePayload, postAuthorUid
   const now = Timestamp.now();
   const docRef = await addDoc(commentsRef, {
     ...payload,
+    // Always include parentId (null for top-level comments) so the query can find them
+    parentId: payload.parentId || null,
     likesCount: 0,
     likedBy: [],
     createdAt: now,

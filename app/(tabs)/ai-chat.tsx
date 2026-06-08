@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -38,9 +38,29 @@ export default function AIChatScreen() {
   const [conversation, setConversation] = useState<GroqMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [apiKey, setApiKey] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
   const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
+
+  // Listen for keyboard events on Android
+  useEffect(() => {
+    if (!isAndroid) return;
+
+    const keyboardDidShow = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+
+    const keyboardDidHide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      keyboardDidShow.remove();
+      keyboardDidHide.remove();
+    };
+  }, [isAndroid]);
 
   // Load API key from env
   useEffect(() => {
@@ -177,13 +197,9 @@ export default function AIChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
-    >
+    <View style={[styles.container, { paddingBottom: isAndroid ? keyboardHeight : 0 }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
         <View style={styles.headerInfo}>
           <View style={styles.headerTitleRow}>
             <View style={styles.aiAvatarHeader}>
@@ -270,15 +286,15 @@ export default function AIChatScreen() {
         )}
       </View>
 
-      {/* Input Area - KeyboardAvoidingView handles this */}
-      <View style={styles.inputContainer}>
+      {/* Input Area - fixed at bottom, pushed up by keyboard padding on container */}
+      <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         <ChatInput 
           onSend={handleSend} 
           disabled={loading} 
           showAttachment={false} 
         />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -292,7 +308,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
-    paddingTop: spacing.md,
     backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -458,10 +473,14 @@ const styles = StyleSheet.create({
   typingDot3: {
     opacity: 1,
   },
+  inputWrapper: {
+    backgroundColor: colors.background,
+  },
   inputContainer: {
     backgroundColor: colors.background,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    paddingHorizontal: spacing.sm,
   },
   quickPromptsContainer: {
     paddingVertical: spacing.md,

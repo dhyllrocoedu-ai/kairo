@@ -4,12 +4,14 @@ import { colors, spacing, typography } from '@/constants/theme';
 import { useNotifications } from '@/context/NotificationContext';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function NotificationsScreen() {
   const { notifications, unreadCount, markAsRead, markAllAsRead, removeNotification, clearAll } =
     useNotifications();
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
 
   function handlePress(notification: any) {
     markAsRead(notification.id);
@@ -38,7 +40,13 @@ export default function NotificationsScreen() {
         </View>
       )}
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      {/* Calculate bottom padding for Android navigation bar */}
+      <ScrollView 
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: isAndroid ? Math.max(insets.bottom + spacing.xl, spacing.xl * 3) : spacing.xl * 3,
+        }}
+      >
         {notifications.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="notifications-off-outline" size={64} color={colors.textMuted} />
@@ -57,7 +65,6 @@ export default function NotificationsScreen() {
             />
           ))
         )}
-        <View style={styles.bottomPad} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -101,8 +108,5 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     paddingHorizontal: spacing.xl,
-  },
-  bottomPad: {
-    height: spacing.xl * 3,
   },
 });

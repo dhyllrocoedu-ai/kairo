@@ -10,7 +10,6 @@ import {
   Dimensions,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -124,6 +123,10 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       await createComment(commentData, postAuthorUid, postImages);
       setNewComment('');
       setReplyingTo(null);
+      // Scroll to bottom to show the new comment
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 300);
     } catch (error) {
       console.error('Failed to post comment:', error);
     } finally {
@@ -287,12 +290,16 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
     <View style={styles.overlay}>
       <Pressable style={styles.backdrop} onPress={onClose} />
 
-      <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}>
-        <KeyboardAvoidingView
-          style={styles.sheetContent}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 10}
-        >
+      <Animated.View style={[
+        styles.sheet, 
+        { 
+          transform: [{ translateY: slideAnim }],
+          // On Android, move the sheet up AND increase height so input stays visible
+          bottom: Platform.OS === 'android' ? keyboardHeight : 0,
+          height: Platform.OS === 'android' ? SHEET_HEIGHT + keyboardHeight : SHEET_HEIGHT,
+        }
+      ]}>
+        <View style={styles.sheetContent}>
           {/* Handle */}
           <View style={styles.handleContainer}>
             <View style={styles.handle} />
@@ -311,7 +318,7 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
           {/* Comments List */}
           <ScrollView
             ref={scrollViewRef}
-            style={[styles.commentsList, keyboardHeight > 0 && { marginBottom: keyboardHeight * 0.3 }]}
+            style={styles.commentsList}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.commentsListContent}
             keyboardShouldPersistTaps="handled"
@@ -451,47 +458,42 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
 
           {/* Input */}
           {user ? (
-            <View style={styles.inputRow}>
-              <View style={styles.inputAvatar}>
-                {user.photoURL ? (
-                  <Image source={{ uri: user.photoURL }} style={styles.inputAvatarImage} />
-                ) : (
-                  <Ionicons name="person" size={16} color={colors.textMuted} />
-                )}
-              </View>
-              <View style={styles.inputWrapper}>
+            <View style={styles.inputContainer}>
+              <View style={styles.inputRow}>
                 <TextInput
                   ref={inputRef}
                   style={styles.input}
                   value={newComment}
                   onChangeText={setNewComment}
                   placeholder={replyingTo ? `Reply to ${replyingTo.authorName}...` : 'Add a comment...'}
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={colors.textSecondary}
                   multiline
                   maxLength={500}
+                  editable={!loading}
+                  returnKeyType="default"
                 />
+                <Pressable
+                  style={[
+                    styles.sendButton,
+                    newComment.trim() && !loading ? styles.sendButtonActive : styles.sendButtonDisabled,
+                  ]}
+                  onPress={handleSendComment}
+                  disabled={!newComment.trim() || loading}
+                >
+                  <Ionicons
+                    name="send"
+                    size={20}
+                    color={newComment.trim() && !loading ? '#FFF' : colors.textSecondary}
+                  />
+                </Pressable>
               </View>
-              <Pressable
-                style={[
-                  styles.sendButton,
-                  (!newComment.trim() || loading) && styles.sendButtonDisabled,
-                ]}
-                onPress={handleSendComment}
-                disabled={!newComment.trim() || loading}
-              >
-                <Ionicons
-                  name="send"
-                  size={20}
-                  color={newComment.trim() && !loading ? colors.primary : colors.textMuted}
-                />
-              </Pressable>
             </View>
           ) : (
             <View style={styles.signInPrompt}>
               <Text style={styles.signInText}>Sign in to comment</Text>
             </View>
           )}
-        </KeyboardAvoidingView>
+        </View>
       </Animated.View>
     </View>
   );
@@ -521,15 +523,13 @@ const styles = StyleSheet.create({
     right: 0,
     height: SHEET_HEIGHT,
     backgroundColor: colors.background,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     overflow: 'hidden',
   },
   sheetContent: {
     flex: 1,
   },
-
-  // Handle
   handleContainer: {
     alignItems: 'center',
     paddingVertical: spacing.sm,
@@ -540,8 +540,6 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: colors.border,
   },
-
-  // Header
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -552,11 +550,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   sheetTitle: {
-    ...typography.subheading,
+    fontSize: 18,
+    fontWeight: '600',
     color: colors.text,
   },
-
-  // Comments List
   commentsList: {
     flex: 1,
   },
@@ -565,8 +562,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.xl * 3,
   },
-
-  // Comment Row
   commentRow: {
     flexDirection: 'row',
     marginBottom: spacing.md,
@@ -579,7 +574,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -595,22 +590,29 @@ const styles = StyleSheet.create({
   },
   commentBubble: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: 12,
     padding: spacing.sm,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  commentAuthor: {
-    ...typography.label,
-    color: colors.text,
-    fontWeight: '600',
+  commentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 2,
   },
-  commentText: {
-    ...typography.body,
+  commentAuthor: {
+    fontSize: 13,
+    fontWeight: '600',
     color: colors.text,
+  },
+  commentMoreButton: {
+    padding: 2,
+  },
+  commentText: {
     fontSize: 14,
     lineHeight: 20,
+    color: colors.text,
   },
   commentMeta: {
     flexDirection: 'row',
@@ -620,49 +622,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   commentTime: {
-    ...typography.caption,
-    color: colors.textMuted,
     fontSize: 11,
+    color: colors.textMuted,
   },
   commentLikeText: {
-    ...typography.caption,
-    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
+    color: colors.textMuted,
   },
   commentLikeTextActive: {
     color: colors.primary,
   },
   commentReplyText: {
-    ...typography.caption,
-    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
+    color: colors.textMuted,
   },
-
-  // Replies
   repliesContainer: {
     marginTop: spacing.sm,
   },
-
-  // Empty State
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: spacing.xl * 2,
   },
   emptyText: {
-    ...typography.subheading,
+    fontSize: 16,
+    fontWeight: '600',
     color: colors.text,
     marginTop: spacing.md,
   },
   emptySubtext: {
-    ...typography.caption,
+    fontSize: 13,
     color: colors.textMuted,
     marginTop: spacing.xs,
   },
-
-  // Replying Indicator
   replyingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -674,66 +668,54 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   replyingText: {
-    ...typography.caption,
+    fontSize: 12,
     color: colors.textSecondary,
   },
   replyingAuthor: {
     fontWeight: '600',
     color: colors.primary,
   },
-
-  // Input
+  inputContainer: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    gap: spacing.sm,
-  },
-  inputAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  inputAvatarImage: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-  },
-  inputWrapper: {
-    flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 40,
-    maxHeight: 120,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
   },
   input: {
+    flex: 1,
     ...typography.body,
     color: colors.text,
-    fontSize: 14,
-    padding: 0,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    maxHeight: 100,
+    fontSize: 15,
   },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 2,
+  },
+  sendButtonActive: {
+    backgroundColor: colors.primary,
   },
   sendButtonDisabled: {
-    opacity: 0.5,
+    backgroundColor: colors.surfaceElevated,
   },
-
-  // Sign In Prompt
   signInPrompt: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -742,22 +724,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   signInText: {
-    ...typography.label,
+    fontSize: 13,
     color: colors.textMuted,
   },
-
-  // Comment Header
-  commentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  commentMoreButton: {
-    padding: 2,
-  },
-
-  // More Menu
   menuOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -765,8 +734,8 @@ const styles = StyleSheet.create({
   },
   menuContent: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     paddingBottom: spacing.xl * 2,
   },
   menuItem: {
@@ -777,7 +746,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
   },
   menuItemText: {
-    ...typography.subheading,
+    fontSize: 16,
     color: colors.text,
   },
   menuItemDestructive: {
@@ -789,13 +758,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
     marginHorizontal: spacing.lg,
   },
-
-  // Report Modal
-  reportOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  reportOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
   reportContent: {
     backgroundColor: colors.background,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: '80%',
   },
   reportHeader: {
@@ -808,34 +779,62 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: colors.border,
   },
-  reportTitle: { ...typography.heading, color: colors.text },
-  reportScroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, maxHeight: 350 },
-  reportSubtitle: { ...typography.subheading, color: colors.textSecondary, marginBottom: spacing.md },
+  reportTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  reportScroll: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    maxHeight: 350,
+  },
+  reportSubtitle: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+  },
   reasonOption: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: 12,
     marginBottom: spacing.xs,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  reasonOptionActive: { backgroundColor: '#E74C3C', borderColor: '#E74C3C' },
-  reasonOptionText: { ...typography.body, color: colors.text, flex: 1 },
-  reasonOptionTextActive: { color: '#FFF', fontWeight: '600' },
+  reasonOptionActive: {
+    backgroundColor: '#E74C3C',
+    borderColor: '#E74C3C',
+  },
+  reasonOptionText: {
+    fontSize: 14,
+    color: colors.text,
+    flex: 1,
+  },
+  reasonOptionTextActive: {
+    color: '#FFF',
+    fontWeight: '600',
+  },
   reportInput: {
-    ...typography.body,
+    fontSize: 14,
     color: colors.text,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
     minHeight: 80,
   },
-  charCount: { ...typography.caption, color: colors.textMuted, textAlign: 'right', marginTop: spacing.xs, marginBottom: spacing.md },
+  charCount: {
+    fontSize: 12,
+    color: colors.textMuted,
+    textAlign: 'right',
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+  },
   reportActions: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -845,10 +844,31 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.border,
   },
-  reportBtn: { flex: 1, padding: spacing.md, borderRadius: radius.md, alignItems: 'center' },
-  reportBtnCancel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  reportBtnCancelText: { ...typography.subheading, color: colors.textSecondary, fontWeight: '600' },
-  reportBtnSubmit: { backgroundColor: '#E74C3C' },
-  reportBtnSubmitText: { ...typography.subheading, color: '#FFF', fontWeight: '600' },
-  reportBtnDisabled: { opacity: 0.5 },
+  reportBtn: {
+    flex: 1,
+    padding: spacing.md,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  reportBtnCancel: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  reportBtnCancelText: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  reportBtnSubmit: {
+    backgroundColor: '#E74C3C',
+  },
+  reportBtnSubmitText: {
+    fontSize: 15,
+    color: '#FFF',
+    fontWeight: '600',
+  },
+  reportBtnDisabled: {
+    opacity: 0.5,
+  },
 });

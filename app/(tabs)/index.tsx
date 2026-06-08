@@ -34,7 +34,7 @@ import {
   Text,
   View
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const CATEGORIES: { label: string; value: PostCategory | 'all'; icon: string }[] = [
   { label: 'All', value: 'all', icon: 'grid' },
@@ -55,6 +55,8 @@ export default function HomeScreen() {
   const [dailyTrivia, setDailyTrivia] = useState(getRandomTrivia);
   const exploreStats = useMemo(() => getExploreStats(), []);
   const totalCount = getTotalContentCount();
+  const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
 
   // Feed state
   const [posts, setPosts] = useState<Post[]>([]);
@@ -275,6 +277,9 @@ export default function HomeScreen() {
     );
   }
 
+  // Calculate bottom padding for Android navigation bar
+  const bottomPadding = isAndroid ? Math.max(insets.bottom + spacing.xl, spacing.xl * 4) : spacing.xl * 4;
+
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <View style={styles.container}>
@@ -320,7 +325,7 @@ export default function HomeScreen() {
             />
           }
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
         />
 
         {/* Comments Sheet */}

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -35,9 +35,28 @@ export default function ChatRoomScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
   const insets = useSafeAreaInsets();
+  const isAndroid = Platform.OS === 'android';
+
+  // Listen for keyboard events on Android
+  useEffect(() => {
+    if (!isAndroid) return;
+
+    const keyboardDidShow = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const keyboardDidHide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      keyboardDidShow.remove();
+      keyboardDidHide.remove();
+    };
+  }, [isAndroid]);
 
   // Load chat details
   useEffect(() => {
@@ -179,13 +198,9 @@ export default function ChatRoomScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
-    >
+    <View style={[styles.container, { paddingBottom: isAndroid ? keyboardHeight : 0 }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
@@ -233,11 +248,11 @@ export default function ChatRoomScreen() {
         />
       </View>
 
-      {/* Input */}
-      <View style={styles.inputContainer}>
+      {/* Input - pushed up by keyboard padding on container */}
+      <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         <ChatInput onSend={handleSend} disabled={sending} />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -250,7 +265,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingBottom: spacing.sm,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -303,9 +318,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: spacing.xl,
   },
+  inputWrapper: {
+    backgroundColor: colors.background,
+  },
   inputContainer: {
     backgroundColor: colors.background,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    paddingHorizontal: spacing.sm,
   },
 });
