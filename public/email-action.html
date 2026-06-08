@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InfoMakina - Email Action</title>
+  <link rel="icon" href="/favicon.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f9fafb;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      max-width: 480px;
+      width: 100%;
+      padding: 40px 32px;
+      text-align: center;
+    }
+    .logo {
+      width: 80px;
+      height: 80px;
+      border-radius: 16px;
+      margin-bottom: 24px;
+    }
+    h1 {
+      color: #111827;
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .message {
+      color: #6b7280;
+      font-size: 16px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #e5e7eb;
+      border-top-color: #111827;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 24px auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .success { color: #059669; }
+    .error { color: #dc2626; }
+    .btn {
+      display: inline-block;
+      padding: 14px 32px;
+      background: #111827;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      margin-top: 16px;
+      border: none;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1f2937; }
+    .otp-input {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin: 24px 0;
+    }
+    .otp-input input {
+      width: 48px;
+      height: 56px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: 700;
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .otp-input input:focus { border-color: #111827; }
+    .footer {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid #e5e7eb;
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <img src="/app_logo.png" alt="InfoMakina" class="logo">
+
+    <!-- Loading State -->
+    <div id="loading">
+      <div class="spinner"></div>
+      <p class="message">Processing your request...</p>
+    </div>
+
+    <!-- Email Verification Success -->
+    <div id="verify-success" class="hidden">
+      <h1 class="success">✓ Email Verified!</h1>
+      <p class="message">Your email has been successfully verified. You can now use all features of InfoMakina.</p>
+      <a href="#" class="btn" id="open-app-btn">Open InfoMakina</a>
+    </div>
+
+    <!-- Email Verification Error -->
+    <div id="verify-error" class="hidden">
+      <h1 class="error">Verification Failed</h1>
+      <p class="message" id="verify-error-msg">The verification link is invalid or has expired.</p>
+      <a href="#" class="btn" id="retry-verify-btn">Try Again</a>
+    </div>
+
+    <!-- Password Reset Form -->
+    <div id="reset-form" class="hidden">
+      <h1>Reset Password</h1>
+      <p class="message">Enter your new password below.</p>
+      <form id="reset-password-form" style="text-align: left;">
+        <label style="display: block; font-size: 14px; font-weight: 600; color: #374151; margin-bottom: 6px;">New Password</label>
+        <input type="password" id="new-password" placeholder="Enter new password"
+          style="width: 100%; padding: 12px 16px; border: 2px solid #e5e7eb; border-radius: 10px; font-size: 16px; outline: none; margin-bottom: 16px;"
+          required minlength="6">
+        <label style="display: block; font-size: 14px; font-weight: 600; color: #374151; margin-bottom: 6px;">Confirm Password</label>
+        <input type="password" id="confirm-password" placeholder="Confirm new password"
+          style="width: 100%; padding: 12px 16px; border: 2px solid #e5e7eb; border-radius: 10px; font-size: 16px; outline: none; margin-bottom: 8px;"
+          required minlength="6">
+        <p id="password-error" class="error hidden" style="font-size: 14px; margin-bottom: 16px;"></p>
+        <button type="submit" class="btn" style="width: 100%;">Reset Password</button>
+      </form>
+    </div>
+
+    <!-- Password Reset Success -->
+    <div id="reset-success" class="hidden">
+      <h1 class="success">✓ Password Reset!</h1>
+      <p class="message">Your password has been successfully reset. You can now sign in with your new password.</p>
+      <a href="#" class="btn" id="open-app-btn-reset">Open InfoMakina</a>
+    </div>
+
+    <!-- Password Reset Error -->
+    <div id="reset-error" class="hidden">
+      <h1 class="error">Reset Failed</h1>
+      <p class="message" id="reset-error-msg">The reset link is invalid or has expired.</p>
+      <a href="#" class="btn" id="retry-reset-btn">Request New Link</a>
+    </div>
+
+    <div class="footer">
+      <p>If you didn't request this action, you can safely ignore this page.</p>
+      <p style="margin-top: 8px;">© <span id="year"></span> InfoMakina</p>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Firebase config - replace with your actual config
+    const firebaseConfig = {
+      apiKey: "AIzaSyDDgq-XmY-IHVvoN5H8_QAV0jr7GfdyUUA",
+      authDomain: "infomakina-166b0.firebaseapp.com",
+      projectId: "infomakina-166b0",
+      storageBucket: "infomakina-166b0.firebasestorage.app",
+      messagingSenderId: "780859739586",
+      appId: "1:780859739586:web:412a1adb07a4ac21405a5b"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    // Get action code and mode from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const mode = urlParams.get('mode');
+    const actionCode = urlParams.get('oobCode');
+    const continueUrl = urlParams.get('continueUrl');
+
+    const appUrl = continueUrl || 'infomakina://';
+
+    function showElement(id) {
+      document.querySelectorAll('.container > div').forEach(el => el.classList.add('hidden'));
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    // Open app buttons
+    document.getElementById('open-app-btn').href = appUrl;
+    document.getElementById('open-app-btn-reset').href = appUrl;
+    document.getElementById('retry-verify-btn').href = window.location.href;
+    document.getElementById('retry-reset-btn').href = window.location.href;
+
+    if (!mode || !actionCode) {
+      showElement('verify-error');
+      document.getElementById('verify-error-msg').textContent = 'Invalid action link.';
+    } else if (mode === 'verifyEmail') {
+      // Email Verification
+      auth.applyActionCode(actionCode)
+        .then(() => {
+          showElement('verify-success');
+        })
+        .catch((error) => {
+          showElement('verify-error');
+          document.getElementById('verify-error-msg').textContent =
+            error.code === 'auth/invalid-action-code'
+              ? 'The verification link is invalid or has expired. Please request a new one.'
+              : 'An error occurred: ' + error.message;
+        });
+    } else if (mode === 'resetPassword') {
+      // Password Reset - redirect to in-app reset screen
+      // Try deep link first, fall back to web URL with oobCode
+      const appDeepLink = 'infomakina://(auth)/reset-password?oobCode=' + actionCode;
+      const webFallback = '/(auth)/reset-password?oobCode=' + actionCode;
+
+      // Try to open the app via deep link
+      window.location.href = appDeepLink;
+
+      // If app doesn't open within 2 seconds, show web form as fallback
+      setTimeout(() => {
+        // Show the web-based password reset form as fallback
+        showElement('reset-form');
+
+        // Handle form submission
+        document.getElementById('reset-password-form').addEventListener('submit', function(e) {
+          e.preventDefault();
+          const newPassword = document.getElementById('new-password').value;
+          const confirmPassword = document.getElementById('confirm-password').value;
+          const errorEl = document.getElementById('password-error');
+
+          if (newPassword !== confirmPassword) {
+            errorEl.textContent = 'Passwords do not match.';
+            errorEl.classList.remove('hidden');
+            return;
+          }
+
+          if (newPassword.length < 6) {
+            errorEl.textContent = 'Password must be at least 6 characters.';
+            errorEl.classList.remove('hidden');
+            return;
+          }
+
+          errorEl.classList.add('hidden');
+
+          auth.confirmPasswordReset(actionCode, newPassword)
+            .then(() => {
+              showElement('reset-success');
+            })
+            .catch((error) => {
+              showElement('reset-error');
+              document.getElementById('reset-error-msg').textContent =
+                'Failed to reset password: ' + error.message;
+            });
+        });
+      }, 2000);
+    } else {
+      showElement('verify-error');
+      document.getElementById('verify-error-msg').textContent = 'Unknown action type.';
+    }
+  </script>
+</body>
+</html>

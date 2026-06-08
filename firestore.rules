@@ -1,0 +1,152 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Users Collection ─────────────────────────────────────────
+    match /users/{userId} {
+      // Users can read/write their own profile
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Allow authenticated users to list/search other users (for chat user discovery)
+      allow list: if request.auth != null;
+
+      // ─── OTP Subcollection ──────────────────────────────────────
+      match /otp/{purpose} {
+        // Users can read/write their own OTP documents
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // ─── Sessions Subcollection ─────────────────────────────────
+      match /sessions/{sessionId} {
+        // Users can read/write their own sessions
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // ─── Favorites Collection ─────────────────────────────────────
+    match /favorites/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ─── Progress Collection ──────────────────────────────────────
+    match /progress/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ─── Content Collection ───────────────────────────────────────
+    match /content/{document=**} {
+      // Anyone can read content (public data)
+      allow read: if true;
+      // Only authenticated users can write (admin/seed)
+      allow write: if request.auth != null;
+    }
+
+    // ─── Posts Collection ───────────────────────────────────────────
+    match /posts/{postId} {
+      // Anyone authenticated can read posts
+      allow read: if request.auth != null;
+      // Authenticated users can create posts
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.authorUid;
+      // Authors can update their own posts; anyone can like/save (update likesCount/likedBy/savesCount/savedBy)
+      allow update: if request.auth != null && (
+        request.auth.uid == resource.data.authorUid ||
+        (request.resource.data.diff(resource.data).changedKeys().hasOnly(['likesCount', 'likedBy', 'savesCount', 'savedBy', 'commentsCount']))
+      );
+      // Only authors can delete their posts
+      allow delete: if request.auth != null && request.auth.uid == resource.data.authorUid;
+
+      // ─── Comments Subcollection ───────────────────────────────────
+      match /comments/{commentId} {
+        // Anyone authenticated can read comments
+        allow read: if request.auth != null;
+        // Authenticated users can create comments
+        allow create: if request.auth != null && request.auth.uid == request.resource.data.authorUid;
+        // Users can update their own comments; anyone can like comments
+        allow update: if request.auth != null && (
+          request.auth.uid == resource.data.authorUid ||
+          (request.resource.data.diff(resource.data).changedKeys().hasOnly(['likesCount', 'likedBy']))
+        );
+        // Only comment authors can delete
+        allow delete: if request.auth != null && request.auth.uid == resource.data.authorUid;
+      }
+    }
+
+    // ─── Groups Collection ──────────────────────────────────────────
+    match /groups/{groupId} {
+      // Anyone authenticated can read groups
+      allow read: if request.auth != null;
+      // Authenticated users can create groups
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.members;
+      // Members can update; anyone can join/leave (update members/memberCount)
+      allow update: if request.auth != null && (
+        request.auth.uid in resource.data.members ||
+        (request.resource.data.diff(resource.data).changedKeys().hasOnly(['members', 'memberCount']))
+      );
+      // Only admins can delete groups
+      allow delete: if request.auth != null && request.auth.uid in resource.data.admins;
+    }
+
+    // ─── Notifications Collection ───────────────────────────────────
+    match /notifications/{notificationId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
+    }
+
+    // ─── Collections Collection ─────────────────────────────────────
+    match /collections/{collectionId} {
+      // Anyone authenticated can read public collections
+      allow read: if request.auth != null;
+      // Authenticated users can create collections
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.ownerUid;
+      // Owners can update; anyone can like
+      allow update: if request.auth != null && (
+        request.auth.uid == resource.data.ownerUid ||
+        (request.resource.data.diff(resource.data).changedKeys().hasOnly(['likesCount', 'likedBy']))
+      );
+      // Only owners can delete
+      allow delete: if request.auth != null && request.auth.uid == resource.data.ownerUid;
+    }
+
+    // ─── Gear Profiles Collection ───────────────────────────────────
+    match /gearProfiles/{uid} {
+      // Anyone authenticated can read gear profiles
+      allow read: if request.auth != null;
+      // Users can write their own gear profile
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ─── User Notifications Subcollection ───────────────────────────
+    match /users/{userId}/notifications/{notifId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ─── Chats Collection ─────────────────────────────────────────
+    match /chats/{chatId} {
+      // Only participants can read the chat document
+      allow read: if request.auth != null && request.auth.uid in resource.data.participants;
+      // Authenticated users can create chats (must include themselves as participant)
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.participants;
+      // Only participants can update (e.g., lastMessage)
+      allow update: if request.auth != null && request.auth.uid in resource.data.participants;
+      // No one can delete chats (soft delete via field instead)
+      allow delete: if false;
+
+      // ─── Messages Subcollection ───────────────────────────────────
+      match /messages/{messageId} {
+        // Only chat participants can read messages
+        allow read: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        // Only chat participants can send messages
+        allow create: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        // Users can update their own messages (e.g., read receipts)
+        allow update: if request.auth != null && request.auth.uid == resource.data.senderUid;
+        // No one can delete messages
+        allow delete: if false;
+      }
+    }
+  }
+}
