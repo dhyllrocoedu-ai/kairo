@@ -153,14 +153,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'search' : 'search-outline'}
-              size={focused ? 24 : 22}
-              color={color}
-            />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen

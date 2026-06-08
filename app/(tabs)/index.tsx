@@ -1,3 +1,4 @@
+import { CommentsSheet } from '@/components/CommentsSheet';
 import { FeedCard } from '@/components/FeedCard';
 import { HorizontalCardRow } from '@/components/HorizontalCardRow';
 import { QuickExploreCard } from '@/components/QuickExploreCard';
@@ -28,6 +29,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View
@@ -59,6 +61,7 @@ export default function HomeScreen() {
   const [feedLoading, setFeedLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<PostCategory | 'all'>('all');
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
+  const [commentsPost, setCommentsPost] = useState<Post | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   const onRefresh = useCallback(() => {
@@ -121,8 +124,23 @@ export default function HomeScreen() {
     toggleFavorite(id);
   }
 
-  function handleOpenComments(postId: string) {
-    setCommentsPostId(postId);
+  function handleOpenComments(post: Post) {
+    setCommentsPostId(post.id);
+    setCommentsPost(post);
+  }
+
+  function handleCloseComments() {
+    setCommentsPostId(null);
+    setCommentsPost(null);
+  }
+
+  async function handleSharePost(post: Post) {
+    try {
+      const shareMessage = `Check out this post by ${post.authorName}${post.caption ? `: ${post.caption}` : ''}`;
+      await Share.share({ message: shareMessage });
+    } catch (error) {
+      console.error('Share error:', error);
+    }
   }
 
   // Render the Home content as the list header
@@ -282,13 +300,14 @@ export default function HomeScreen() {
           renderItem={({ item }) => (
             <FeedCard
               post={item}
-              onOpenComments={() => handleOpenComments(item.id)}
+              onOpenComments={() => handleOpenComments(item)}
               onOpenFullscreen={() => {
-                // TODO: Implement fullscreen image viewer
+                router.push(`/post/${item.id}` as any);
               }}
               onAuthorPress={() => {
-                // TODO: Navigate to author profile
+                router.push(`/profile/${item.authorUid}` as any);
               }}
+              onShare={() => handleSharePost(item)}
             />
           )}
           ListEmptyComponent={renderEmptyFeed}
@@ -303,6 +322,16 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
         />
+
+        {/* Comments Sheet */}
+        {commentsPostId && commentsPost && (
+          <CommentsSheet
+            postId={commentsPostId}
+            postAuthorUid={commentsPost.authorUid}
+            visible={true}
+            onClose={handleCloseComments}
+          />
+        )}
       </View>
     </SafeAreaView>
   );

@@ -18,9 +18,15 @@ interface ChatInputProps {
   onSend: (text: string, imageUrl?: string) => void;
   disabled?: boolean;
   showAttachment?: boolean;
+  placeholder?: string;
 }
 
-export function ChatInput({ onSend, disabled = false, showAttachment = true }: ChatInputProps) {
+export function ChatInput({ 
+  onSend, 
+  disabled = false, 
+  showAttachment = true,
+  placeholder = 'Type a message...'
+}: ChatInputProps) {
   const [text, setText] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -84,42 +90,45 @@ export function ChatInput({ onSend, disabled = false, showAttachment = true }: C
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-        {showAttachment && (
-          <Pressable style={styles.attachButton} onPress={handlePhotoAction}>
-            <Ionicons name="image-outline" size={22} color={colors.primary} />
-          </Pressable>
+        {/* Image Preview */}
+        {selectedImage && (
+          <View style={styles.imagePreviewContainer}>
+            <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
+            <Pressable
+              style={styles.removeImageButton}
+              onPress={() => setSelectedImage(null)}
+            >
+              <Ionicons name="close-circle" size={20} color="#FFF" />
+            </Pressable>
+          </View>
         )}
-        <View style={styles.inputContainer}>
-          {selectedImage && (
-            <View style={styles.imagePreviewContainer}>
-              <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-              <Pressable
-                style={styles.removeImageButton}
-                onPress={() => setSelectedImage(null)}
-              >
-                <Ionicons name="close-circle" size={20} color="#FFF" />
-              </Pressable>
-            </View>
+
+        {/* Input Row */}
+        <View style={styles.inputRow}>
+          {showAttachment && (
+            <Pressable style={styles.attachButton} onPress={handlePhotoAction}>
+              <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
+            </Pressable>
           )}
           <TextInput
             style={styles.input}
             value={text}
             onChangeText={setText}
-            placeholder="Type a message..."
+            placeholder={placeholder}
             placeholderTextColor={colors.textSecondary}
             multiline
             maxLength={2000}
             editable={!disabled}
             returnKeyType="default"
           />
+          <Pressable
+            style={[styles.sendButton, canSend ? styles.sendButtonActive : styles.sendButtonDisabled]}
+            onPress={handleSend}
+            disabled={!canSend}
+          >
+            <Ionicons name="send" size={20} color={canSend ? '#FFF' : colors.textSecondary} />
+          </Pressable>
         </View>
-        <Pressable
-          style={[styles.sendButton, canSend ? styles.sendButtonActive : styles.sendButtonDisabled]}
-          onPress={handleSend}
-          disabled={!canSend}
-        >
-          <Ionicons name="send" size={20} color={canSend ? '#FFF' : colors.textSecondary} />
-        </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
@@ -127,32 +136,16 @@ export function ChatInput({ onSend, disabled = false, showAttachment = true }: C
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    gap: spacing.sm,
-  },
-  attachButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 2,
-  },
-  inputContainer: {
-    flex: 1,
   },
   imagePreviewContainer: {
     position: 'relative',
     marginBottom: spacing.xs,
+    marginLeft: 44,
   },
   imagePreview: {
     width: 80,
@@ -172,22 +165,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
+  },
+  attachButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   input: {
     flex: 1,
     ...typography.body,
     color: colors.text,
-    backgroundColor: colors.background,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    maxHeight: 120,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.xs,
+    maxHeight: 100,
+    fontSize: 15,
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
@@ -196,6 +205,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   sendButtonDisabled: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceElevated,
   },
 });

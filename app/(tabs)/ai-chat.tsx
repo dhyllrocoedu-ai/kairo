@@ -198,11 +198,7 @@ export default function AIChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
-    >
+    <View style={styles.container}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
         <View style={styles.headerInfo}>
@@ -292,14 +288,19 @@ export default function AIChatScreen() {
       </View>
 
       {/* Input Area - sits below messages naturally */}
-      <View style={styles.inputContainer}>
-        <ChatInput 
-          onSend={handleSend} 
-          disabled={loading} 
-          showAttachment={false} 
-        />
-      </View>
-    </KeyboardAvoidingView>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
+      >
+        <View style={styles.inputContainer}>
+          <ChatInput 
+            onSend={handleSend} 
+            disabled={loading} 
+            showAttachment={false} 
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 

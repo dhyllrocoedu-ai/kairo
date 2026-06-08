@@ -30,9 +30,10 @@ interface FeedCardProps {
   onOpenFullscreen?: () => void;
   onAuthorPress?: () => void;
   onPostDeleted?: (postId: string) => void;
+  onShare?: () => void;
 }
 
-export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress, onPostDeleted }: FeedCardProps) {
+export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress, onPostDeleted, onShare }: FeedCardProps) {
   const { user } = useAuth();
   const [liked, setLiked] = useState(post.likedBy?.includes(user?.uid || '') || false);
   const [likesCount, setLikesCount] = useState(post.likesCount);
@@ -272,7 +273,7 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
           <Pressable style={styles.actionButton} onPress={onOpenComments}>
             <Ionicons name="chatbubble-outline" size={22} color={colors.text} />
           </Pressable>
-          <Pressable style={styles.actionButton}>
+          <Pressable style={styles.actionButton} onPress={onShare}>
             <Ionicons name="paper-plane-outline" size={22} color={colors.text} />
           </Pressable>
         </View>

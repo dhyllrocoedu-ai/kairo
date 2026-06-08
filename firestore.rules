@@ -180,9 +180,15 @@ service cloud.firestore {
         allow create: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         // Users can update their own messages (e.g., read receipts)
         allow update: if request.auth != null && request.auth.uid == resource.data.senderUid;
-        // No one can delete messages
+      // No one can delete messages
         allow delete: if false;
       }
+    }
+
+    // ─── Admin Collections ──────────────────────────────────────────
+    match /admin/{document=**} {
+      // Only admins can read/write admin data
+      allow read, write: if isAdminOrMod();
     }
   }
 }
