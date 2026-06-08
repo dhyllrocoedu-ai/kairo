@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -39,7 +38,6 @@ export default function AIChatScreen() {
   const [conversation, setConversation] = useState<GroqMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [apiKey, setApiKey] = useState<string | null>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
   const insets = useSafeAreaInsets();
@@ -48,25 +46,6 @@ export default function AIChatScreen() {
   useEffect(() => {
     const key = process.env.EXPO_PUBLIC_GROQ_API_KEY || null;
     setApiKey(key);
-  }, []);
-
-  // Keyboard listeners for Android
-  useEffect(() => {
-    const showListener = Keyboard.addListener('keyboardDidShow', (e) => {
-      setKeyboardHeight(e.endCoordinates.height);
-      // Scroll to bottom when keyboard opens
-      setTimeout(() => {
-        flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
-      }, 100);
-    });
-    const hideListener = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showListener.remove();
-      hideListener.remove();
-    };
   }, []);
 
   // Welcome message
@@ -198,9 +177,13 @@ export default function AIChatScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
+    >
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
+      <View style={styles.header}>
         <View style={styles.headerInfo}>
           <View style={styles.headerTitleRow}>
             <View style={styles.aiAvatarHeader}>
@@ -287,20 +270,15 @@ export default function AIChatScreen() {
         )}
       </View>
 
-      {/* Input Area - sits below messages naturally */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
-      >
-        <View style={styles.inputContainer}>
-          <ChatInput 
-            onSend={handleSend} 
-            disabled={loading} 
-            showAttachment={false} 
-          />
-        </View>
-      </KeyboardAvoidingView>
-    </View>
+      {/* Input Area - KeyboardAvoidingView handles this */}
+      <View style={styles.inputContainer}>
+        <ChatInput 
+          onSend={handleSend} 
+          disabled={loading} 
+          showAttachment={false} 
+        />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -314,6 +292,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
+    paddingTop: spacing.md,
     backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -481,6 +460,8 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
   quickPromptsContainer: {
     paddingVertical: spacing.md,

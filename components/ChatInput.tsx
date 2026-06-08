@@ -5,14 +5,11 @@ import { useState } from 'react';
 import {
   Alert,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface ChatInputProps {
   onSend: (text: string, imageUrl?: string) => void;
@@ -29,7 +26,6 @@ export function ChatInput({
 }: ChatInputProps) {
   const [text, setText] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
 
   function handleSend() {
     const trimmed = text.trim();
@@ -85,52 +81,47 @@ export function ChatInput({
   const canSend = (text.trim().length > 0 || selectedImage) && !disabled;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-    >
-      <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-        {/* Image Preview */}
-        {selectedImage && (
-          <View style={styles.imagePreviewContainer}>
-            <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-            <Pressable
-              style={styles.removeImageButton}
-              onPress={() => setSelectedImage(null)}
-            >
-              <Ionicons name="close-circle" size={20} color="#FFF" />
-            </Pressable>
-          </View>
-        )}
-
-        {/* Input Row */}
-        <View style={styles.inputRow}>
-          {showAttachment && (
-            <Pressable style={styles.attachButton} onPress={handlePhotoAction}>
-              <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
-            </Pressable>
-          )}
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={setText}
-            placeholder={placeholder}
-            placeholderTextColor={colors.textSecondary}
-            multiline
-            maxLength={2000}
-            editable={!disabled}
-            returnKeyType="default"
-          />
+    <View style={styles.container}>
+      {/* Image Preview */}
+      {selectedImage && (
+        <View style={styles.imagePreviewContainer}>
+          <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
           <Pressable
-            style={[styles.sendButton, canSend ? styles.sendButtonActive : styles.sendButtonDisabled]}
-            onPress={handleSend}
-            disabled={!canSend}
+            style={styles.removeImageButton}
+            onPress={() => setSelectedImage(null)}
           >
-            <Ionicons name="send" size={20} color={canSend ? '#FFF' : colors.textSecondary} />
+            <Ionicons name="close-circle" size={20} color="#FFF" />
           </Pressable>
         </View>
+      )}
+
+      {/* Input Row */}
+      <View style={styles.inputRow}>
+        {showAttachment && (
+          <Pressable style={styles.attachButton} onPress={handlePhotoAction}>
+            <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
+          </Pressable>
+        )}
+        <TextInput
+          style={styles.input}
+          value={text}
+          onChangeText={setText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textSecondary}
+          multiline
+          maxLength={2000}
+          editable={!disabled}
+          returnKeyType="default"
+        />
+        <Pressable
+          style={[styles.sendButton, canSend ? styles.sendButtonActive : styles.sendButtonDisabled]}
+          onPress={handleSend}
+          disabled={!canSend}
+        >
+          <Ionicons name="send" size={20} color={canSend ? '#FFF' : colors.textSecondary} />
+        </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -139,8 +130,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.background,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   imagePreviewContainer: {
     position: 'relative',

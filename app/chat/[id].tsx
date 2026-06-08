@@ -18,12 +18,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  TouchableWithoutFeedback,
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,28 +35,9 @@ export default function ChatRoomScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
   const insets = useSafeAreaInsets();
-
-  // Keyboard listeners for Android
-  useEffect(() => {
-    const showListener = Keyboard.addListener('keyboardDidShow', (e) => {
-      setKeyboardHeight(e.endCoordinates.height);
-      setTimeout(() => {
-        flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
-      }, 100);
-    });
-    const hideListener = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showListener.remove();
-      hideListener.remove();
-    };
-  }, []);
 
   // Load chat details
   useEffect(() => {
@@ -167,7 +147,7 @@ export default function ChatRoomScreen() {
           <Pressable onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </Pressable>
-          <Text style={styles.headerTitle}>Sign in required</Text>
+          <Text style={styles.headerTitle}>Sign in Required</Text>
           <View style={styles.backButton} />
         </View>
       </View>
@@ -199,9 +179,13 @@ export default function ChatRoomScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 50 : 0}
+    >
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
@@ -219,58 +203,41 @@ export default function ChatRoomScreen() {
       </View>
 
       {/* Messages */}
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View style={styles.messagesContainer}>
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            inverted
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
-            scrollEnabled={true}
-            onScrollBeginDrag={Keyboard.dismiss}
-            renderItem={({ item, index }) => (
-              <ChatBubble
-                message={item}
-                isMine={item.senderUid === user.uid}
-                showTimestamp={shouldShowTimestamp(index)}
-                isGroup={chat.type === 'group'}
-                senderName={getSenderName(item.senderUid)}
-              />
-            )}
-            contentContainerStyle={[
-              styles.messagesList,
-              { paddingBottom: 90 + (Platform.OS === 'android' ? keyboardHeight : 0) }
-            ]}
-            ListEmptyComponent={
-              <View style={styles.emptyMessages}>
-                <Ionicons name="chatbubble-ellipses-outline" size={48} color={colors.textMuted} />
-                <Text style={styles.emptyText}>No messages yet</Text>
-                <Text style={styles.emptySubtext}>Send a message to start the conversation!</Text>
-              </View>
-            }
-          />
-        </View>
-      </TouchableWithoutFeedback>
-
-      {/* Input - positioned absolutely above keyboard */}
-      <View
-        style={[
-          styles.inputContainer,
-          { paddingBottom: Math.max(insets.bottom, spacing.xs) },
-          Platform.OS === 'android' && keyboardHeight > 0 && {
-            bottom: keyboardHeight,
+      <View style={styles.messagesContainer}>
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          inverted
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={true}
+          renderItem={({ item, index }) => (
+            <ChatBubble
+              message={item}
+              isMine={item.senderUid === user.uid}
+              showTimestamp={shouldShowTimestamp(index)}
+              isGroup={chat.type === 'group'}
+              senderName={getSenderName(item.senderUid)}
+            />
+          )}
+          contentContainerStyle={styles.messagesList}
+          ListEmptyComponent={
+            <View style={styles.emptyMessages}>
+              <Ionicons name="chatbubble-ellipses-outline" size={48} color={colors.textMuted} />
+              <Text style={styles.emptyText}>No messages yet</Text>
+              <Text style={styles.emptySubtext}>Send a message to start the conversation!</Text>
+            </View>
           }
-        ]}
-        pointerEvents="box-none"
-      >
-        <View style={styles.inputWrapper} pointerEvents="auto">
-          <ChatInput onSend={handleSend} disabled={sending} />
-        </View>
+        />
       </View>
-    </View>
+
+      {/* Input */}
+      <View style={styles.inputContainer}>
+        <ChatInput onSend={handleSend} disabled={sending} />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -337,18 +304,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   inputContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'transparent',
-    zIndex: 100,
-  },
-  inputWrapper: {
     backgroundColor: colors.background,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.xs,
   },
 });
