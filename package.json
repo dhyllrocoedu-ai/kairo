@@ -1,7 +1,7 @@
 {
   "name": "kairo",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "2.5.0",
   "description": "Kairo — A creative social platform for photographers and cinematographers",
   "scripts": {
     "start": "expo start",
