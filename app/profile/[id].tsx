@@ -3,6 +3,9 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { followUser, subscribeToFollowData, subscribeToUserPosts, unfollowUser } from '@/lib/social';
+import { getOrCreateDirectChat } from '@/lib/firestore';
+import { routes } from '@/lib/routes';
+import type { ChatParticipantDetails } from '@/types';
 import type { Post } from '@/types/social';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -88,6 +91,31 @@ export default function UserProfileScreen() {
       unsubFollow();
     };
   }, [id, firebaseReady, user?.uid]);
+
+  const handleMessage = useCallback(async () => {
+    if (!user?.uid || !id || !profileData) return;
+    setProcessing(true);
+    try {
+      const currentDetails: ChatParticipantDetails = {
+        uid: user.uid,
+        displayName: user.displayName || 'User',
+        photoURL: user.photoURL || undefined,
+        email: user.email || undefined,
+      };
+      const otherDetails: ChatParticipantDetails = {
+        uid: id,
+        displayName: profileData.displayName || 'User',
+        photoURL: profileData.photoURL,
+      };
+      const chatId = await getOrCreateDirectChat(user.uid, id, otherDetails, currentDetails);
+      router.replace(routes.chat(chatId));
+    } catch (error) {
+      console.error('Failed to open chat:', error);
+      Alert.alert('Error', 'Failed to start conversation.');
+    } finally {
+      setProcessing(false);
+    }
+  }, [user?.uid, id, profileData]);
 
   const handleFollow = useCallback(async () => {
     if (!user?.uid || !id || processing) return;
@@ -191,7 +219,8 @@ export default function UserProfileScreen() {
             </Pressable>
             <Pressable
               style={styles.actionButtonSecondary}
-              onPress={() => router.push(`/chat/new?userId=${id}` as any)}
+              onPress={handleMessage}
+              disabled={processing}
             >
               <Text style={styles.actionButtonSecondaryText}>Message</Text>
             </Pressable>

@@ -8,10 +8,12 @@ import {
   getReactNativePersistence,
   initializeAuth,
 } from 'firebase/auth';
+import { Firestore, getFirestore } from 'firebase/firestore';
 import { FirebaseStorage, getStorage } from 'firebase/storage';
 
 let app: FirebaseApp | undefined;
 let auth: Auth | undefined;
+let db: Firestore | undefined;
 let storage: FirebaseStorage | undefined;
 
 export function getFirebaseApp(): FirebaseApp | null {
@@ -59,4 +61,16 @@ export function getFirebaseStorage(): FirebaseStorage | null {
     }
   }
   return storage;
+}
+
+export function getFirebaseDb(): Firestore | null {
+  if (!isFirebaseConfigured()) return null;
+
+  if (!db) {
+    const firebaseApp = getFirebaseApp();
+    if (!firebaseApp) return null;
+
+    db = getFirestore(firebaseApp);
+  }
+  return db;
 }

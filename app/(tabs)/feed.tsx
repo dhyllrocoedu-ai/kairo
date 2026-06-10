@@ -1,3 +1,4 @@
+import { CommentsSheet } from '@/components/CommentsSheet';
 import { FeedCard } from '@/components/FeedCard';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, layout, spacing, typography } from '@/constants/theme';
@@ -13,6 +14,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -38,6 +40,7 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<PostCategory | 'all'>('all');
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
+  const [commentsPost, setCommentsPost] = useState<Post | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   const loadFeed = useCallback(() => {
@@ -85,7 +88,18 @@ export default function FeedScreen() {
   }
 
   function handleOpenComments(postId: string) {
+    const post = posts.find((p) => p.id === postId);
+    if (post) setCommentsPost(post);
     setCommentsPostId(postId);
+  }
+
+  async function handleSharePost(post: Post) {
+    try {
+      const shareMessage = `Check out this post by ${post.authorName}${post.caption ? `: ${post.caption}` : ''}`;
+      await Share.share({ message: shareMessage });
+    } catch (error) {
+      console.error('Share error:', error);
+    }
   }
 
   function renderHeader() {
@@ -179,12 +193,9 @@ export default function FeedScreen() {
               <FeedCard
                 post={item}
                 onOpenComments={() => handleOpenComments(item.id)}
-                onOpenFullscreen={() => {
-                  // TODO: Implement fullscreen image viewer
-                }}
-                onAuthorPress={() => {
-                  // TODO: Navigate to author profile
-                }}
+                onOpenFullscreen={() => router.push(`/post/${item.id}`)}
+                onAuthorPress={() => router.push(`/profile/${item.authorUid}`)}
+                onShare={() => handleSharePost(item)}
               />
             )}
             ListEmptyComponent={renderEmpty}
@@ -202,14 +213,16 @@ export default function FeedScreen() {
         )}
 
         {/* Comments Sheet */}
-        {commentsPostId && (
-          <View style={styles.commentsOverlay}>
-            <Pressable
-              style={styles.commentsBackdrop}
-              onPress={() => setCommentsPostId(null)}
-            />
-            {/* CommentsSheet will be rendered here via portal or modal */}
-          </View>
+        {commentsPostId && commentsPost && (
+          <CommentsSheet
+            postId={commentsPostId}
+            postAuthorUid={commentsPost.authorUid}
+            visible={true}
+            onClose={() => {
+              setCommentsPostId(null);
+              setCommentsPost(null);
+            }}
+          />
         )}
       </View>
     </SafeAreaView>
@@ -311,21 +324,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Comments Overlay
-  commentsOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 100,
-  },
-  commentsBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
 });

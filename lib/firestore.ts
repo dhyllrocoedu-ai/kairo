@@ -24,13 +24,16 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  increment,
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { createNotification } from './social';
 
 let firestoreInstance: Firestore | null = null;
 
@@ -703,31 +706,69 @@ export async function getChat(chatId: string): Promise<Chat | null> {
 /**
  * Send a message in a chat
  */
-export async function sendMessage(chatId: string, senderUid: string, text: string): Promise<void> {
+export async function sendMessage(
+  chatId: string,
+  senderUid: string,
+  text: string,
+  replyTo?: { messageId: string; senderUid: string; text: string },
+): Promise<void> {
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore not configured');
 
   const messageRef = doc(collection(db, `${COLLECTIONS.chats}/${chatId}/messages`));
   const now = Date.now();
 
-  await setDoc(messageRef, {
+  const messageData: Record<string, any> = {
     senderUid,
     text: text.trim(),
     timestamp: now,
     readBy: [senderUid],
     type: 'text',
-  });
+  };
+  if (replyTo) {
+    messageData.replyTo = replyTo;
+  }
+
+  await setDoc(messageRef, messageData);
 
   // Update chat's lastMessage and updatedAt
   const chatRef = doc(db, COLLECTIONS.chats, chatId);
-  await updateDoc(chatRef, {
+  const updateData: Record<string, any> = {
     lastMessage: {
       text: text.trim(),
       senderUid,
       timestamp: now,
     },
     updatedAt: now,
-  });
+  };
+
+  // Increment unreadCount for other participants
+  const chatSnap = await getDoc(chatRef);
+  if (chatSnap.exists()) {
+    const chatData = chatSnap.data();
+    const otherParticipants = (chatData.participants || []).filter((p: string) => p !== senderUid);
+    for (const targetUid of otherParticipants) {
+      updateData[`unreadCount.${targetUid}`] = increment(1);
+    }
+
+    await updateDoc(chatRef, updateData);
+
+    // Send notification to other participants
+    const senderDetails = (chatData.participantDetails || []).find((p: ChatParticipantDetails) => p.uid === senderUid);
+    const senderName = senderDetails?.displayName || 'Someone';
+    for (const targetUid of otherParticipants) {
+      await createNotification(targetUid, {
+        type: 'message' as any,
+        fromUid: senderUid,
+        fromName: senderName,
+        fromPhoto: senderDetails?.photoURL,
+        postId: chatId,
+        commentText: text.trim(),
+      }).catch(() => {});
+    }
+  } else {
+    await updateDoc(chatRef, updateData);
+  }
 }
 
 /**
@@ -765,6 +806,7 @@ export async function sendMessageWithImage(
   text: string,
   imageUri: string,
   onProgress?: (progress: number) => void,
+  replyTo?: { messageId: string; senderUid: string; text: string },
 ): Promise<void> {
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore not configured');
@@ -779,26 +821,59 @@ export async function sendMessageWithImage(
   const messageRef = doc(collection(db, `${COLLECTIONS.chats}/${chatId}/messages`));
   const now = Date.now();
 
-  await setDoc(messageRef, {
+  const messageData: Record<string, any> = {
     senderUid,
     text: text.trim(),
     timestamp: now,
     readBy: [senderUid],
     type: 'image',
     imageUrl,
-  });
+  };
+  if (replyTo) {
+    messageData.replyTo = replyTo;
+  }
+
+  await setDoc(messageRef, messageData);
 
   // Update chat's lastMessage
   const chatRef = doc(db, COLLECTIONS.chats, chatId);
   const lastMessageText = text.trim() || '📷 Photo';
-  await updateDoc(chatRef, {
+  const updateData: Record<string, any> = {
     lastMessage: {
       text: lastMessageText,
       senderUid,
       timestamp: now,
     },
     updatedAt: now,
-  });
+  };
+
+  // Increment unreadCount for other participants
+  const chatSnap = await getDoc(chatRef);
+  if (chatSnap.exists()) {
+    const chatData = chatSnap.data();
+    const otherParticipants = (chatData.participants || []).filter((p: string) => p !== senderUid);
+    for (const targetUid of otherParticipants) {
+      updateData[`unreadCount.${targetUid}`] = increment(1);
+    }
+
+    await updateDoc(chatRef, updateData);
+
+    // Send notification to other participants
+    const senderDetails = (chatData.participantDetails || []).find((p: ChatParticipantDetails) => p.uid === senderUid);
+    const senderName = senderDetails?.displayName || 'Someone';
+    for (const targetUid of otherParticipants) {
+      await createNotification(targetUid, {
+        type: 'message' as any,
+        fromUid: senderUid,
+        fromName: senderName,
+        fromPhoto: senderDetails?.photoURL,
+        postId: chatId,
+        commentText: lastMessageText,
+      }).catch(() => {});
+    }
+  } else {
+    await updateDoc(chatRef, updateData);
+  }
 
   onProgress?.(100);
 }
@@ -933,4 +1008,64 @@ export async function getTotalUnreadCount(uid: string): Promise<number> {
   }
 
   return total;
+}
+
+/**
+ * Delete a single message from a chat (sender only)
+ */
+export async function deleteMessage(chatId: string, messageId: string): Promise<void> {
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore not configured');
+
+  const msgRef = doc(db, `${COLLECTIONS.chats}/${chatId}/messages/${messageId}`);
+  await deleteDoc(msgRef);
+}
+
+/**
+ * Soft-delete a conversation for the current user (marks deletedFor)
+ */
+export async function deleteChat(chatId: string, uid: string): Promise<void> {
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore not configured');
+
+  const chatRef = doc(db, COLLECTIONS.chats, chatId);
+  await updateDoc(chatRef, {
+    deletedFor: arrayUnion(uid),
+  });
+}
+
+/**
+ * Toggle a reaction emoji on a message
+ */
+export async function toggleReaction(
+  chatId: string,
+  messageId: string,
+  uid: string,
+  emoji: string,
+): Promise<void> {
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore not configured');
+
+  const msgRef = doc(db, `${COLLECTIONS.chats}/${chatId}/messages/${messageId}`);
+
+  const msgSnap = await getDoc(msgRef);
+  if (!msgSnap.exists()) return;
+
+  const currentReactions = (msgSnap.data().reactions || {}) as Record<string, string[]>;
+  const reactors = currentReactions[emoji] || [];
+
+  if (reactors.includes(uid)) {
+    if (reactors.length === 1) {
+      const { [emoji]: _, ...remaining } = currentReactions;
+      await updateDoc(msgRef, { reactions: remaining });
+    } else {
+      await updateDoc(msgRef, {
+        [`reactions.${emoji}`]: arrayRemove(uid),
+      });
+    }
+  } else {
+    await updateDoc(msgRef, {
+      [`reactions.${emoji}`]: arrayUnion(uid),
+    });
+  }
 }

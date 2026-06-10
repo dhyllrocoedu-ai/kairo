@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 // Kairo Color Palette — Cinematic Photography Theme
-export const colors = {
+export const darkColors = {
   // Core
   background: '#0B0C10',        // Obsidian Black — total darkness
   surface: '#1A1D24',           // Deep Charcoal
@@ -23,6 +23,31 @@ export const colors = {
   warning: '#F59E0B',
   overlay: 'rgba(0,0,0,0.7)',
 } as const;
+
+export const lightColors = {
+  // Core
+  background: '#FFFFFF',
+  surface: '#F2F4F7',
+  surfaceElevated: '#FFFFFF',
+  border: '#D0D5DD',
+
+  // Accents
+  primary: '#E07B3A',
+  primaryMuted: '#D4894A',
+  accent: '#D95A3E',
+
+  // Text
+  text: '#1A1A2E',
+  textSecondary: '#667085',
+  textMuted: '#98A2B3',
+
+  // Status
+  success: '#22C55E',
+  warning: '#F59E0B',
+  overlay: 'rgba(0,0,0,0.3)',
+} as const;
+
+export const colors = darkColors;
 
 export const spacing = {
   xs: 4,

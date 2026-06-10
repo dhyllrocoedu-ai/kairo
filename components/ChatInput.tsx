@@ -1,31 +1,46 @@
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Image,
   Pressable,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
 
 interface ChatInputProps {
   onSend: (text: string, imageUrl?: string) => void;
+  onTyping?: () => void;
   disabled?: boolean;
   showAttachment?: boolean;
   placeholder?: string;
+  replyTo?: { id: string; senderUid: string; text: string } | null;
+  onDismissReply?: () => void;
 }
+
+const EMOJI_LIST = [
+  ['😀', '😂', '😍', '🤔', '😢', '😮', '😤', '😎'],
+  ['👍', '❤️', '🔥', '🎉', '🙏', '💯', '⭐', '👏'],
+  ['😂', '🥺', '🤣', '😭', '😘', '🥰', '😊', '🤗'],
+];
 
 export function ChatInput({ 
   onSend, 
+  onTyping,
   disabled = false, 
   showAttachment = true,
-  placeholder = 'Type a message...'
+  placeholder = 'Type a message...',
+  replyTo,
+  onDismissReply,
 }: ChatInputProps) {
   const [text, setText] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function handleSend() {
     const trimmed = text.trim();
@@ -82,6 +97,22 @@ export function ChatInput({
 
   return (
     <View style={styles.container}>
+      {/* Reply Preview */}
+      {replyTo && (
+        <View style={styles.replyPreview}>
+          <View style={styles.replyPreviewBar} />
+          <View style={styles.replyPreviewContent}>
+            <Text style={styles.replyPreviewLabel}>Replying</Text>
+            <Text style={styles.replyPreviewText} numberOfLines={1}>
+              {replyTo.text}
+            </Text>
+          </View>
+          <Pressable onPress={onDismissReply} style={styles.replyPreviewClose}>
+            <Ionicons name="close" size={18} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      )}
+
       {/* Image Preview */}
       {selectedImage && (
         <View style={styles.imagePreviewContainer}>
@@ -98,14 +129,31 @@ export function ChatInput({
       {/* Input Row */}
       <View style={styles.inputRow}>
         {showAttachment && (
-          <Pressable style={styles.attachButton} onPress={handlePhotoAction}>
+          <Pressable style={styles.attachButton} onPress={handlePhotoAction} accessibilityRole="button" accessibilityLabel="Attach photo">
             <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
           </Pressable>
         )}
+        <Pressable
+          style={[styles.attachButton, showEmojiPicker && { backgroundColor: colors.surfaceElevated }]}
+          onPress={() => setShowEmojiPicker(!showEmojiPicker)}
+          accessibilityRole="button"
+          accessibilityLabel={showEmojiPicker ? 'Close emoji picker' : 'Open emoji picker'}
+        >
+          <Ionicons
+            name={showEmojiPicker ? 'happy' : 'happy-outline'}
+            size={22}
+            color={showEmojiPicker ? colors.primary : colors.textSecondary}
+          />
+        </Pressable>
         <TextInput
           style={styles.input}
           value={text}
-          onChangeText={setText}
+          onChangeText={(val) => {
+            setText(val);
+            if (onTyping) {
+              onTyping();
+            }
+          }}
           placeholder={placeholder}
           placeholderTextColor={colors.textSecondary}
           multiline
@@ -117,10 +165,33 @@ export function ChatInput({
           style={[styles.sendButton, canSend ? styles.sendButtonActive : styles.sendButtonDisabled]}
           onPress={handleSend}
           disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
         >
           <Ionicons name="send" size={20} color={canSend ? '#FFF' : colors.textSecondary} />
         </Pressable>
       </View>
+
+      {/* Emoji Picker */}
+      {showEmojiPicker && (
+        <View style={styles.emojiPicker}>
+          {EMOJI_LIST.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.emojiRow}>
+              {row.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  style={styles.emojiItem}
+                  onPress={() => {
+                    setText((prev) => prev + emoji);
+                  }}
+                >
+                  <Text style={styles.emojiText}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -195,5 +266,65 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     backgroundColor: colors.surfaceElevated,
+  },
+
+  // Reply Preview
+  replyPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+    marginLeft: 44,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    gap: spacing.sm,
+  },
+  replyPreviewBar: {
+    width: 3,
+    height: 32,
+    borderRadius: 2,
+    backgroundColor: colors.primary,
+  },
+  replyPreviewContent: {
+    flex: 1,
+  },
+  replyPreviewLabel: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '600',
+    fontSize: 11,
+  },
+  replyPreviewText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  replyPreviewClose: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Emoji Picker
+  emojiPicker: {
+    paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  emojiRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  emojiItem: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiText: {
+    fontSize: 22,
   },
 });

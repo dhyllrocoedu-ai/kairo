@@ -3,7 +3,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { getFirestoreDb } from '@/lib/firestore';
+import { deleteChat, getFirestoreDb } from '@/lib/firestore';
 import { routes } from '@/lib/routes';
 import type { Chat } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -48,10 +48,13 @@ export default function MessagesScreen() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const chatList: Chat[] = snapshot.docs.map((doc) => ({
+        let chatList: Chat[] = snapshot.docs.map((doc) => ({
           id: doc.id,
           ...doc.data(),
         })) as Chat[];
+
+        // Filter out chats soft-deleted by current user
+        chatList = chatList.filter((chat) => !chat.deletedFor?.includes(user.uid));
 
         // Sort by updatedAt (most recent first)
         chatList.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -69,6 +72,28 @@ export default function MessagesScreen() {
 
   function handleChatPress(chatId: string) {
     router.push(routes.chat(chatId));
+  }
+
+  function handleChatLongPress(chatId: string) {
+    if (!user?.uid) return;
+    Alert.alert(
+      'Delete Conversation',
+      'Are you sure you want to delete this conversation?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteChat(chatId, user.uid);
+            } catch (err) {
+              console.error('Failed to delete chat:', err);
+            }
+          },
+        },
+      ],
+    );
   }
 
   const [showNewChatOptions, setShowNewChatOptions] = useState(false);
@@ -173,6 +198,7 @@ export default function MessagesScreen() {
               chat={item}
               currentUid={user.uid}
               onPress={() => handleChatPress(item.id)}
+              onLongPress={() => handleChatLongPress(item.id)}
             />
           )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}

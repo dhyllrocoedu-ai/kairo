@@ -1,5 +1,6 @@
 import { isFirebaseConfigured } from '@/config/firebase';
 import { getFirebaseAuth } from '@/lib/firebase';
+import { getFirebaseDb } from '@/lib/firebase';
 import { saveUserProfile } from '@/lib/firestore';
 import { registerForPushNotificationsAsync, removePushToken, savePushToken } from '@/lib/pushNotifications';
 import * as WebBrowser from 'expo-web-browser';
@@ -15,6 +16,8 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { AppState, AppStateStatus } from 'react-native';
 import {
   createContext,
   ReactNode,
@@ -22,6 +25,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -55,6 +59,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const firebaseReady = isFirebaseConfigured();
+  const appStateRef = useRef(AppState.currentState);
+
+  async function updatePresence(uid: string, isOnline: boolean) {
+    const firestore = getFirebaseDb();
+    if (!firestore) return;
+    try {
+      const data: Record<string, unknown> = { isOnline };
+      if (!isOnline) {
+        data.lastSeen = serverTimestamp();
+      }
+      await setDoc(doc(firestore, 'users', uid), data, { merge: true });
+    } catch (error) {
+      console.error('[Presence] Failed to update:', error);
+    }
+  }
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -64,11 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      const prevUid = user?.uid;
       setUser(nextUser);
       setLoading(false);
 
-      // Register for push notifications when user signs in
       if (nextUser) {
+        // Set online on sign in
+        updatePresence(nextUser.uid, true);
+
+        // Register for push notifications
         try {
           const token = await registerForPushNotificationsAsync();
           if (token) {
@@ -78,10 +101,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error('Failed to register push token:', error);
         }
       } else {
-        // Remove push token on sign out
-        if (user) {
+        // Set offline on sign out
+        if (prevUid) {
+          updatePresence(prevUid, false);
+        }
+
+        // Remove push token
+        if (prevUid) {
           try {
-            await removePushToken(user.uid);
+            await removePushToken(prevUid);
           } catch (error) {
             console.error('Failed to remove push token:', error);
           }
@@ -89,7 +117,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    return unsubscribe;
+    // App state listener for presence
+    const subscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+      const currentUid = user?.uid;
+      if (!currentUid) return;
+
+      if (appStateRef.current.match(/active|inactive/) && state === 'background') {
+        updatePresence(currentUid, false);
+      } else if (state === 'active') {
+        updatePresence(currentUid, true);
+      }
+      appStateRef.current = state;
+    });
+
+    return () => {
+      unsubscribe();
+      subscription.remove();
+    };
   }, [user]);
 
   const signIn = useCallback(async (email: string, password: string) => {

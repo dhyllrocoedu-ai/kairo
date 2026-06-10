@@ -139,6 +139,8 @@ function mapFirebaseNotifType(type: string): NotificationType {
       return 'social';
     case 'mention':
       return 'social';
+    case 'message':
+      return 'message';
     default:
       return 'system';
   }
@@ -155,6 +157,8 @@ function getNotificationTitle(n: any): string {
       return `${n.fromName} started following you`;
     case 'mention':
       return `${n.fromName} mentioned you`;
+    case 'message':
+      return n.fromName || 'New Message';
     default:
       return 'Notification';
   }

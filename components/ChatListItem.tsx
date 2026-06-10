@@ -7,6 +7,7 @@ interface ChatListItemProps {
   chat: Chat;
   currentUid: string;
   onPress: () => void;
+  onLongPress?: () => void;
 }
 
 function formatTimestamp(ts?: number): string {
@@ -34,7 +35,7 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-export function ChatListItem({ chat, currentUid, onPress }: ChatListItemProps) {
+export function ChatListItem({ chat, currentUid, onPress, onLongPress }: ChatListItemProps) {
   const unreadCount = chat.unreadCount?.[currentUid] || 0;
   const isGroup = chat.type === 'group';
 
@@ -46,7 +47,14 @@ export function ChatListItem({ chat, currentUid, onPress }: ChatListItemProps) {
   const isLastMessageFromMe = chat.lastMessage?.senderUid === currentUid;
 
   return (
-    <Pressable style={styles.container} onPress={onPress} android_ripple={{ color: colors.border }}>
+    <Pressable
+      style={styles.container}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      android_ripple={{ color: colors.border }}
+      accessibilityRole="button"
+      accessibilityLabel={`Chat with ${displayName}${unreadCount > 0 ? `, ${unreadCount} unread messages` : ''}`}
+    >
       {/* Avatar */}
       <View style={styles.avatar}>
         {photoURL ? (
@@ -58,6 +66,9 @@ export function ChatListItem({ chat, currentUid, onPress }: ChatListItemProps) {
           <View style={styles.groupBadge}>
             <Ionicons name="people" size={10} color="#FFF" />
           </View>
+        )}
+        {!isGroup && otherParticipant?.isOnline && (
+          <View style={styles.onlineDot} />
         )}
       </View>
 
@@ -126,6 +137,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.background,
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#34C759',
     borderWidth: 2,
     borderColor: colors.background,
   },

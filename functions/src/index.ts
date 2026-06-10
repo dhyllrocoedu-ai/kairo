@@ -66,10 +66,10 @@ async function getUserPushToken(uid: string): Promise<string | null> {
  * Sends a push notification to the target user via Expo Push API.
  */
 export const sendPushNotification = functions.firestore
-  .document('notifications/{notificationId}')
-  .onCreate(async (snapshot) => {
+  .document('users/{targetUid}/notifications/{notificationId}')
+  .onCreate(async (snapshot, context) => {
     const notification = snapshot.data();
-    const targetUid = notification.targetUid;
+    const targetUid = context.params.targetUid;
 
     if (!targetUid) {
       functions.logger.warn('Notification missing targetUid');
@@ -77,7 +77,7 @@ export const sendPushNotification = functions.firestore
     }
 
     // Don't send push if user is the actor (self-action)
-    if (notification.actorUid === targetUid) {
+    if (notification.fromUid === targetUid) {
       return;
     }
 
@@ -94,23 +94,32 @@ export const sendPushNotification = functions.firestore
     const data: Record<string, any> = {
       type: notification.type,
       postId: notification.postId || '',
-      actorUid: notification.actorUid || '',
+      fromUid: notification.fromUid || '',
     };
 
     switch (notification.type) {
       case 'like':
         title = 'New Like ❤️';
-        body = `${notification.actorName || 'Someone'} liked your post`;
+        body = `${notification.fromName || 'Someone'} liked your post`;
         break;
       case 'comment':
         title = 'New Comment 💬';
-        body = `${notification.actorName || 'Someone'} commented on your post`;
+        body = `${notification.fromName || 'Someone'} commented on your post`;
+        if (notification.commentText) {
+          body += `: "${notification.commentText.slice(0, 80)}"`;
+        }
         break;
       case 'follow':
         title = 'New Follower 👤';
-        body = `${notification.actorName || 'Someone'} started following you`;
+        body = `${notification.fromName || 'Someone'} started following you`;
         data.type = 'profile';
-        data.actorUid = notification.actorUid;
+        data.fromUid = notification.fromUid;
+        break;
+      case 'message':
+        title = notification.fromName || 'Someone';
+        body = notification.commentText || 'Sent you a message';
+        data.type = 'chat';
+        data.chatId = notification.postId || '';
         break;
       default:
         title = 'Kairo';

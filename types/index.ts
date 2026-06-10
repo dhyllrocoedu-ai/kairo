@@ -153,6 +153,10 @@ export interface UserProfile {
   // OAuth Connections
   connectedAccounts: ConnectedAccount[];
 
+  // Presence
+  isOnline?: boolean;
+  lastSeen?: number;
+
   // Metadata
   createdAt?: number;
   updatedAt?: number;
@@ -238,6 +242,14 @@ export interface ChatMessage {
   imageHeight?: number;
   // Poll
   poll?: PollData;
+  // Reactions: emoji -> array of user UIDs who reacted
+  reactions?: Record<string, string[]>;
+  // Reply-to (quoted message)
+  replyTo?: {
+    messageId: string;
+    senderUid: string;
+    text: string;
+  };
 }
 
 export interface Chat {
@@ -254,6 +266,7 @@ export interface Chat {
   createdAt: number;
   updatedAt: number;
   unreadCount?: Record<string, number>; // uid -> unread count
+  deletedFor?: string[]; // uids who soft-deleted this chat
 }
 
 export interface ChatParticipantDetails {
@@ -261,6 +274,8 @@ export interface ChatParticipantDetails {
   displayName: string;
   photoURL?: string;
   email?: string;
+  isOnline?: boolean;
+  lastSeen?: number;
 }
 
 export interface UserSearchResult {

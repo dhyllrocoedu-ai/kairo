@@ -1,7 +1,7 @@
 import { AuthTextField } from '@/components/AuthTextField';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { getOrCreateDirectChat, searchUsers } from '@/lib/firestore';
+import { createGroupChat, getOrCreateDirectChat, searchUsers } from '@/lib/firestore';
 import { routes } from '@/lib/routes';
 import type { ChatParticipantDetails, UserSearchResult } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -113,6 +113,8 @@ export default function NewChatScreen() {
   }
 
   async function handleCreateGroup() {
+    if (!user) return;
+
     if (!groupName.trim()) {
       Alert.alert('Group Name Required', 'Please enter a name for your group.');
       return;
@@ -125,13 +127,16 @@ export default function NewChatScreen() {
 
     setCreating(true);
     try {
-      // TODO: Implement group creation with Firestore
-      // For now, show a coming soon message
-      Alert.alert(
-        'Group Created',
-        `"${groupName}" has been created with ${selectedMembers.length} member(s). Group chat features coming soon!`,
-        [{ text: 'OK', onPress: () => router.back() }],
-      );
+      const memberUids = selectedMembers.map((m) => m.uid);
+      const participantDetails: ChatParticipantDetails[] = selectedMembers.map((m) => ({
+        uid: m.uid,
+        displayName: m.displayName || m.email,
+        photoURL: m.photoURL,
+        email: m.email,
+      }));
+
+      const chatId = await createGroupChat(user.uid, groupName.trim(), memberUids, participantDetails);
+      router.replace(`/chat/${chatId}`);
     } catch (error) {
       console.error('Failed to create group:', error);
       Alert.alert('Error', 'Failed to create group. Please try again.');

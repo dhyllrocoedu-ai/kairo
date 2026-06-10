@@ -725,7 +725,7 @@ export async function getTrendingPosts(limitCount: number = 20): Promise<Post[]>
 
 // ─── Notifications ────────────────────────────────────────────────
 
-export type NotificationType = 'like' | 'comment' | 'follow' | 'mention';
+export type NotificationType = 'like' | 'comment' | 'follow' | 'mention' | 'message';
 
 export interface AppNotification {
   id: string;
@@ -736,19 +736,21 @@ export interface AppNotification {
   postId?: string;
   postImage?: string;
   commentText?: string;
+  targetUid?: string;
   read: boolean;
   createdAt: Timestamp;
 }
 
 export async function createNotification(
   targetUid: string,
-  notification: Omit<AppNotification, 'id' | 'read' | 'createdAt'>,
+  notification: Omit<AppNotification, 'id' | 'read' | 'createdAt' | 'targetUid'>,
 ): Promise<void> {
   const db = getDb();
   const notifRef = collection(db, `users/${targetUid}/notifications`);
 
   await addDoc(notifRef, {
     ...notification,
+    targetUid,
     read: false,
     createdAt: Timestamp.now(),
   });

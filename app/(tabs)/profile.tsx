@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { routes } from '@/lib/routes';
 import {
+  subscribeToFollowData,
   subscribeToGearProfile,
   subscribeToUserCollections,
   subscribeToUserPosts,
@@ -71,6 +72,10 @@ export default function ProfileScreen() {
   const [userPosts, setUserPosts] = useState<Post[]>([]);
   const [userCollections, setUserCollections] = useState<Collection[]>([]);
   const [gearProfile, setGearProfile] = useState<GearProfile | null>(null);
+  const [followData, setFollowData] = useState<{ followers: string[]; following: string[] }>({
+    followers: [],
+    following: [],
+  });
   const [activeTab, setActiveTab] = useState<'posts' | 'collections' | 'gear' | 'saved'>('posts');
 
   // Subscribe to user's posts, collections, and gear
@@ -89,10 +94,15 @@ export default function ProfileScreen() {
       setGearProfile(profile);
     });
 
+    const unsubFollow = subscribeToFollowData(user.uid, (data) => {
+      setFollowData(data);
+    });
+
     return () => {
       unsubPosts();
       unsubCollections();
       unsubGear();
+      unsubFollow();
     };
   }, [user?.uid, firebaseReady]);
 
@@ -241,48 +251,58 @@ export default function ProfileScreen() {
 
         {/* ─── 1. Identity & Public Details ─────────────────────── */}
         <View style={styles.profileCard}>
-          <View style={styles.avatarContainer}>
-            {profile?.photoURL || user?.photoURL ? (
-              <Image
-                source={{ uri: profile?.photoURL || user?.photoURL || '' }}
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={styles.avatar}>
-                <Ionicons name="person" size={40} color={colors.textSecondary} />
-              </View>
-            )}
-            <Pressable
-              style={[styles.avatarEdit, uploadingPhoto && styles.avatarEditDisabled]}
-              onPress={handlePhotoAction}
-              disabled={uploadingPhoto}
-            >
-              {uploadingPhoto ? (
-                <ActivityIndicator size="small" color={colors.text} />
+          <View style={styles.profileTopRow}>
+            <View style={styles.avatarContainer}>
+              {profile?.photoURL || user?.photoURL ? (
+                <Image
+                  source={{ uri: profile?.photoURL || user?.photoURL || '' }}
+                  style={styles.avatar}
+                />
               ) : (
-                <Ionicons name="camera" size={14} color={colors.text} />
+                <View style={styles.avatar}>
+                  <Ionicons name="person" size={40} color={colors.textSecondary} />
+                </View>
               )}
-            </Pressable>
-          </View>
-
-          <View style={styles.identityInfo}>
-            <View style={styles.nameRow}>
-              <Text style={styles.name}>{fullName}</Text>
-              {profile?.verificationStatus === 'verified' && (
-                <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-              )}
+              <Pressable
+                style={[styles.avatarEdit, uploadingPhoto && styles.avatarEditDisabled]}
+                onPress={handlePhotoAction}
+                disabled={uploadingPhoto}
+              >
+                {uploadingPhoto ? (
+                  <ActivityIndicator size="small" color={colors.text} />
+                ) : (
+                  <Ionicons name="camera" size={14} color={colors.text} />
+                )}
+              </Pressable>
             </View>
-            {profile?.username ? (
-              <Text style={styles.username}>@{profile.username}</Text>
-            ) : null}
-            <Text style={styles.email}>
-              {user?.email ?? (firebaseReady ? 'Not signed in' : 'Demo mode')}
-            </Text>
-            {profile?.bio ? (
-              <Text style={styles.bio} numberOfLines={2}>
-                {profile.bio}
+
+            <View style={styles.identityInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.name}>{fullName}</Text>
+                {profile?.verificationStatus === 'verified' && (
+                  <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
+                )}
+              </View>
+              {profile?.username ? (
+                <Text style={styles.username}>@{profile.username}</Text>
+              ) : null}
+              <Text style={styles.email}>
+                {user?.email ?? (firebaseReady ? 'Not signed in' : 'Demo mode')}
               </Text>
-            ) : null}
+              {profile?.bio ? (
+                <Text style={styles.bio} numberOfLines={2}>
+                  {profile.bio}
+                </Text>
+              ) : null}
+            </View>
+
+            <Pressable
+              style={styles.editProfileButton}
+              onPress={() => router.push('/(tabs)/edit-profile' as any)}
+            >
+              <Ionicons name="pencil" size={16} color={colors.primary} />
+              <Text style={styles.editProfileText}>Edit</Text>
+            </Pressable>
           </View>
 
           {/* Stats */}
@@ -291,15 +311,15 @@ export default function ProfileScreen() {
               <Text style={styles.statNumber}>{userPosts.length}</Text>
               <Text style={styles.statLabel}>Posts</Text>
             </View>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{followData.followers.length}</Text>
+              <Text style={styles.statLabel}>Followers</Text>
+            </View>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{followData.following.length}</Text>
+              <Text style={styles.statLabel}>Following</Text>
+            </View>
           </View>
-
-          <Pressable
-            style={styles.editProfileButton}
-            onPress={() => router.push('/(tabs)/edit-profile' as any)}
-          >
-            <Ionicons name="pencil" size={16} color={colors.primary} />
-            <Text style={styles.editProfileText}>Edit</Text>
-          </Pressable>
         </View>
 
         {!user && firebaseReady && (
@@ -781,8 +801,7 @@ const styles = StyleSheet.create({
 
   // Profile Card
   profileCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: 'column',
     marginHorizontal: spacing.md,
     marginTop: spacing.md,
     padding: spacing.md,
@@ -790,6 +809,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  profileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
   avatarContainer: {

@@ -2,6 +2,7 @@ import { colors, radius, spacing, typography } from '@/constants/theme';
 import type { ChatMessage, PollData, PollOption } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Swipeable } from 'react-native-gesture-handler';
 
 interface ChatBubbleProps {
   message: ChatMessage;
@@ -11,6 +12,9 @@ interface ChatBubbleProps {
   senderName?: string;
   onVote?: (poll: PollData, optionIndex: number) => void;
   currentUserId?: string;
+  onLongPress?: (message: ChatMessage) => void;
+  onReact?: (message: ChatMessage) => void;
+  onSwipeToReply?: (message: ChatMessage) => void;
 }
 
 function formatMessageTime(ts: number): string {
@@ -101,13 +105,43 @@ export function ChatBubble({
   senderName,
   onVote,
   currentUserId,
+  onLongPress,
+  onReact,
+  onSwipeToReply,
 }: ChatBubbleProps) {
   const isRead = isMine && message.readBy.length > 1;
   const messageType = message.type || 'text';
 
+  function renderSwipeActions() {
+    return (
+      <View style={[styles.swipeAction, isMine ? styles.swipeActionMine : styles.swipeActionOther]}>
+        <Pressable
+          style={styles.swipeReplyButton}
+          onPress={() => onSwipeToReply?.(message)}
+          accessibilityRole="button"
+          accessibilityLabel="Reply to this message"
+        >
+          <Ionicons name="arrow-undo" size={20} color="#FFF" />
+          <Text style={styles.swipeReplyText}>Reply</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.row, isMine ? styles.rowMine : styles.rowOther]}>
-      <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleOther]}>
+      <Swipeable
+        renderRightActions={onSwipeToReply ? renderSwipeActions : undefined}
+        overshootRight={false}
+        rightThreshold={40}
+      >
+        <Pressable
+          onLongPress={onLongPress ? () => onLongPress(message) : undefined}
+          style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleOther]}
+          disabled={!onLongPress}
+          accessibilityRole="button"
+          accessibilityLabel={isMine ? 'Your message' : `Message from ${senderName || 'sender'}`}
+        >
         {isGroup && !isMine && senderName && showTimestamp && (
           <Text style={styles.senderName}>{senderName}</Text>
         )}
@@ -140,6 +174,34 @@ export function ChatBubble({
           </Text>
         )}
 
+        {/* Reactions */}
+        {message.reactions && Object.keys(message.reactions).length > 0 && (
+          <View style={styles.reactionsRow}>
+            {Object.entries(message.reactions).map(([emoji, users]) => (
+              <Pressable
+                key={emoji}
+                style={[
+                  styles.reactionPill,
+                  users.includes(currentUserId || '') && styles.reactionPillActive,
+                ]}
+                onPress={() => onReact?.(message)}
+                accessibilityRole="button"
+                accessibilityLabel={`${emoji} reaction by ${users.length} people. Tap to toggle.`}
+              >
+                <Text style={styles.reactionEmoji}>{emoji}</Text>
+                <Text
+                  style={[
+                    styles.reactionCount,
+                    users.includes(currentUserId || '') && styles.reactionCountActive,
+                  ]}
+                >
+                  {users.length}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
         {showTimestamp && (
           <View style={styles.meta}>
             <Text style={[styles.time, isMine ? styles.timeMine : styles.timeOther]}>
@@ -154,17 +216,18 @@ export function ChatBubble({
             )}
           </View>
         )}
-      </View>
+        </Pressable>
+      </Swipeable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 2,
-  },
+  width: '100%',
+  paddingHorizontal: spacing.md,
+  paddingVertical: 2,
+},
   rowMine: {
     justifyContent: 'flex-end',
   },
@@ -176,11 +239,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.lg,
+  alignSelf: 'flex-start',
+    overflow: 'hidden',
+    gap: 2,
   },
-  bubbleMine: {
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: 4,
-  },
+ bubbleMine: {
+  backgroundColor: colors.primary,
+  borderBottomRightRadius: 4,
+  alignSelf: 'flex-end',
+},
   bubbleOther: {
     backgroundColor: colors.surface,
     borderBottomLeftRadius: 4,
@@ -196,6 +263,7 @@ const styles = StyleSheet.create({
   text: {
     ...typography.body,
     lineHeight: 20,
+    
   },
   textMine: {
     color: '#FFF',
@@ -221,14 +289,77 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
 
+  // Swipe actions
+  swipeAction: {
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  swipeActionMine: {
+    alignItems: 'flex-end',
+  },
+  swipeActionOther: {
+    alignItems: 'flex-start',
+  },
+  swipeReplyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+  },
+  swipeReplyText: {
+    ...typography.caption,
+    color: '#FFF',
+    fontWeight: '600',
+  },
+
+  // Reactions
+  reactionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: spacing.xs,
+    gap: 4,
+  },
+  reactionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  reactionPillActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary + '20',
+  },
+  reactionEmoji: {
+    fontSize: 14,
+  },
+  reactionCount: {
+    ...typography.caption,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  reactionCountActive: {
+    color: colors.primary,
+  },
+
   // Image styles
   imageContainer: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
     marginBottom: spacing.xs,
   },
   messageImage: {
-    width: 200,
-    height: 200,
+    width: '100%',
+    aspectRatio: 1,
     borderRadius: radius.md,
+    maxHeight: 250,
   },
 
   // Poll styles

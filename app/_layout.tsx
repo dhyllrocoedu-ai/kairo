@@ -1,20 +1,50 @@
-import { colors } from '@/constants/theme';
+import { darkColors as colors } from '@/constants/theme';
 import { AuthProvider } from '@/context/AuthContext';
 import { FavoritesProvider } from '@/context/FavoritesContext';
 import { NotificationProvider } from '@/context/NotificationContext';
 import { ProgressProvider } from '@/context/ProgressContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { UserProfileProvider } from '@/context/UserProfileContext';
-import { Stack } from 'expo-router';
+import {
+  setupForegroundNotificationListener,
+  setupNotificationResponseListener,
+} from '@/lib/pushNotifications';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export default function RootLayout() {
+  // Set up push notification listeners
+  useEffect(() => {
+    const foreSub = setupForegroundNotificationListener((notification) => {
+      // Foreground notifications are handled by setNotificationHandler in pushNotifications.ts
+    });
+
+    const respSub = setupNotificationResponseListener((response) => {
+      const data = response.notification?.request?.content?.data;
+      if (data?.type === 'chat' && data?.chatId) {
+        router.push(`/chat/${data.chatId}`);
+      } else if (data?.type === 'profile' && data?.fromUid) {
+        router.push(`/profile/${data.fromUid}`);
+      } else if (data?.postId) {
+        router.push(`/post/${data.postId}`);
+      }
+    });
+
+    return () => {
+      foreSub?.remove();
+      respSub?.remove();
+    };
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
         <AuthProvider>
           <UserProfileProvider>
+            <ThemeProvider>
             <FavoritesProvider>
               <ProgressProvider>
                 <NotificationProvider>
@@ -37,6 +67,7 @@ export default function RootLayout() {
                 </NotificationProvider>
               </ProgressProvider>
             </FavoritesProvider>
+            </ThemeProvider>
           </UserProfileProvider>
         </AuthProvider>
       </SafeAreaProvider>

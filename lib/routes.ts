@@ -11,6 +11,7 @@ export const routes = {
   // Chat routes
   messages: '/(tabs)/messages' as Href,
   chat: (id: string) => `/chat/${id}` as Href,
+  chatSettings: (id: string) => `/chat/settings/${id}` as Href,
   newChat: '/chat/new' as Href,
   newGroupChat: '/chat/new-group' as Href,
   // Notification routes

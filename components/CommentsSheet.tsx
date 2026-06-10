@@ -17,6 +17,7 @@ import {
   TextInput,
   View
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { height } = Dimensions.get('window');
 const SHEET_HEIGHT = height * 0.6;
@@ -45,6 +46,8 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
   const slideAnim = useRef(new Animated.Value(SHEET_HEIGHT)).current;
   const inputRef = useRef<TextInput>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!postId) return;
@@ -72,6 +75,9 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       }).start();
     }
   }, [visible, slideAnim]);
+
+  // Listen for keyboard events
+  
 
   async function handleSendComment() {
     if (!user || !newComment.trim()) return;
@@ -267,6 +273,7 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       <Animated.View style={[
         styles.sheet, 
         { 
+          height: SHEET_HEIGHT + keyboardHeight,
           transform: [{ translateY: slideAnim }],
         }
       ]}>
@@ -429,7 +436,7 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
 
           {/* Input */}
           {user ? (
-            <View style={styles.inputContainer}>
+            <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, keyboardHeight ? 8 : 0) }]}>
               <View style={styles.inputRow}>
                 <TextInput
                   ref={inputRef}

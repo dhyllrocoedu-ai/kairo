@@ -222,42 +222,64 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
 
       {/* Image */}
       <View style={styles.imageContainer}>
-        <Pressable onPress={onOpenFullscreen} onPressIn={handleDoubleTap} delayLongPress={300}>
-          {post.images && post.images.length > 0 ? (
-            <Image
-              source={{ uri: isBase64Image(post.images[currentImageIndex]) ? base64ToImageUri(post.images[currentImageIndex]) : post.images[currentImageIndex] }}
-              style={styles.image}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={[styles.image, styles.imagePlaceholder]}>
-              <Ionicons name="image-outline" size={48} color={colors.textMuted} />
-            </View>
-          )}
-          {showHeart && (
-            <Animated.View
-              style={[
-                styles.heartOverlay,
-                { transform: [{ scale: heartScale }], opacity: heartOpacity },
-              ]}
+        {post.images && post.images.length > 0 ? (
+          post.images.length > 1 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) => {
+                const index = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH);
+                setCurrentImageIndex(index);
+              }}
             >
-              <Ionicons name="heart" size={80} color="#FFF" />
-            </Animated.View>
-          )}
-          {post.images && post.images.length > 1 && (
-            <View style={styles.pagination}>
-              {post.images.map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.paginationDot,
-                    index === currentImageIndex && styles.paginationDotActive,
-                  ]}
-                />
+              {post.images.map((image, idx) => (
+                <Pressable key={idx} onPress={onOpenFullscreen} onPressIn={handleDoubleTap} delayLongPress={300}>
+                  <Image
+                    source={{ uri: isBase64Image(image) ? base64ToImageUri(image) : image }}
+                    style={styles.image}
+                    resizeMode="cover"
+                  />
+                </Pressable>
               ))}
-            </View>
-          )}
-        </Pressable>
+            </ScrollView>
+          ) : (
+            <Pressable onPress={onOpenFullscreen} onPressIn={handleDoubleTap} delayLongPress={300}>
+              <Image
+                source={{ uri: isBase64Image(post.images[0]) ? base64ToImageUri(post.images[0]) : post.images[0] }}
+                style={styles.image}
+                resizeMode="cover"
+              />
+            </Pressable>
+          )
+        ) : (
+          <View style={[styles.image, styles.imagePlaceholder]}>
+            <Ionicons name="image-outline" size={48} color={colors.textMuted} />
+          </View>
+        )}
+        {showHeart && (
+          <Animated.View
+            style={[
+              styles.heartOverlay,
+              { transform: [{ scale: heartScale }], opacity: heartOpacity },
+            ]}
+          >
+            <Ionicons name="heart" size={80} color="#FFF" />
+          </Animated.View>
+        )}
+        {post.images && post.images.length > 1 && (
+          <View style={styles.pagination}>
+            {post.images.map((_, index) => (
+              <View
+                key={index}
+                style={[
+                  styles.paginationDot,
+                  index === currentImageIndex && styles.paginationDotActive,
+                ]}
+              />
+            ))}
+          </View>
+        )}
       </View>
 
       {/* Action Buttons */}

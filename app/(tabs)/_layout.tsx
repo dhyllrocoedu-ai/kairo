@@ -1,7 +1,11 @@
 import { colors, spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationContext';
+import { getFirestoreDb } from '@/lib/firestore';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +15,43 @@ function NotificationBadge() {
   return (
     <View style={styles.badgeContainer}>
       <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+    </View>
+  );
+}
+
+function MessageBadge() {
+  const { user } = useAuth();
+  const [totalUnread, setTotalUnread] = useState(0);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setTotalUnread(0);
+      return;
+    }
+
+    const db = getFirestoreDb();
+    if (!db) return;
+
+    const chatsRef = collection(db, 'chats');
+    const q = query(chatsRef, where('participants', 'array-contains', user.uid));
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      let total = 0;
+      snapshot.docs.forEach((doc) => {
+        const data = doc.data();
+        total += data.unreadCount?.[user.uid] || 0;
+      });
+      setTotalUnread(total);
+    });
+
+    return () => unsubscribe();
+  }, [user?.uid]);
+
+  if (totalUnread === 0) return null;
+
+  return (
+    <View style={styles.badgeContainer}>
+      <Text style={styles.badgeText}>{totalUnread > 99 ? '99+' : totalUnread}</Text>
     </View>
   );
 }
@@ -93,11 +134,14 @@ export default function TabLayout() {
         options={{
           title: 'Messages',
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={focused ? 24 : 22}
-              color={color}
-            />
+            <View>
+              <Ionicons
+                name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
+                size={focused ? 24 : 22}
+                color={color}
+              />
+              <MessageBadge />
+            </View>
           ),
         }}
       />

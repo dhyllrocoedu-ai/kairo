@@ -44,10 +44,8 @@ export default function AIChatScreen() {
   const insets = useSafeAreaInsets();
   const isAndroid = Platform.OS === 'android';
 
-  // Listen for keyboard events on Android
+  // Listen for keyboard events
   useEffect(() => {
-    if (!isAndroid) return;
-
     const keyboardDidShow = Keyboard.addListener('keyboardDidShow', (e) => {
       setKeyboardHeight(e.endCoordinates.height);
     });
@@ -60,7 +58,7 @@ export default function AIChatScreen() {
       keyboardDidShow.remove();
       keyboardDidHide.remove();
     };
-  }, [isAndroid]);
+  }, []);
 
   // Load API key from env
   useEffect(() => {
@@ -197,7 +195,7 @@ export default function AIChatScreen() {
   }
 
   return (
-    <View style={[styles.container, { paddingBottom: isAndroid ? keyboardHeight : 0 }]}>
+    <View style={[styles.container, { paddingBottom: keyboardHeight }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
         <View style={styles.headerInfo}>
