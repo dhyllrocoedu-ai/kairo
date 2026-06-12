@@ -1,10 +1,12 @@
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
+import { readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -15,6 +17,7 @@ import {
 interface ChatInputProps {
   onSend: (text: string, imageUrl?: string) => void;
   onTyping?: () => void;
+  onSendPoll?: (question: string, options: string[]) => void;
   disabled?: boolean;
   showAttachment?: boolean;
   placeholder?: string;
@@ -31,6 +34,7 @@ const EMOJI_LIST = [
 export function ChatInput({ 
   onSend, 
   onTyping,
+  onSendPoll,
   disabled = false, 
   showAttachment = true,
   placeholder = 'Type a message...',
@@ -40,14 +44,27 @@ export function ChatInput({
   const [text, setText] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showPollCreator, setShowPollCreator] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [converting, setConverting] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function handleSend() {
+  async function handleSend() {
     const trimmed = text.trim();
-    if ((!trimmed && !selectedImage) || disabled) return;
-    onSend(trimmed, selectedImage || undefined);
+    if ((!trimmed && !selectedImage) || disabled || converting) return;
+    setConverting(true);
+    let imageToSend: string | undefined;
+    if (selectedImage) {
+      const base64 = await readAsStringAsync(selectedImage, {
+        encoding: EncodingType.Base64,
+      });
+      imageToSend = `data:image/jpeg;base64,${base64}`;
+    }
+    onSend(trimmed, imageToSend);
     setText('');
     setSelectedImage(null);
+    setConverting(false);
   }
 
   async function handlePickImage() {
@@ -93,7 +110,35 @@ export function ChatInput({
     ]);
   }
 
-  const canSend = (text.trim().length > 0 || selectedImage) && !disabled;
+  function handleOpenPollCreator() {
+    setShowPollCreator(true);
+    setPollQuestion('');
+    setPollOptions(['', '']);
+  }
+
+  function handleAddPollOption() {
+    if (pollOptions.length < 5) {
+      setPollOptions([...pollOptions, '']);
+    }
+  }
+
+  function handleRemovePollOption(index: number) {
+    if (pollOptions.length > 2) {
+      setPollOptions(pollOptions.filter((_, i) => i !== index));
+    }
+  }
+
+  function handleSendPoll() {
+    const trimmedQuestion = pollQuestion.trim();
+    const validOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (!trimmedQuestion || validOptions.length < 2 || !onSendPoll) return;
+    onSendPoll(trimmedQuestion, validOptions);
+    setShowPollCreator(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
+  }
+
+  const canSend = (text.trim().length > 0 || selectedImage) && !disabled && !converting;
 
   return (
     <View style={styles.container}>
@@ -131,6 +176,11 @@ export function ChatInput({
         {showAttachment && (
           <Pressable style={styles.attachButton} onPress={handlePhotoAction} accessibilityRole="button" accessibilityLabel="Attach photo">
             <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
+          </Pressable>
+        )}
+        {onSendPoll && (
+          <Pressable style={styles.attachButton} onPress={handleOpenPollCreator} accessibilityRole="button" accessibilityLabel="Create poll">
+            <Ionicons name="bar-chart-outline" size={22} color={colors.textSecondary} />
           </Pressable>
         )}
         <Pressable
@@ -192,6 +242,71 @@ export function ChatInput({
           ))}
         </View>
       )}
+
+      {/* Poll Creator Modal */}
+      <Modal visible={showPollCreator} transparent animationType="slide">
+        <View style={styles.pollModalOverlay}>
+          <View style={styles.pollModalContent}>
+            <View style={styles.pollModalHeader}>
+              <Text style={styles.pollModalTitle}>Create Poll</Text>
+              <Pressable onPress={() => setShowPollCreator(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.pollLabel}>Question</Text>
+            <TextInput
+              style={styles.pollInput}
+              value={pollQuestion}
+              onChangeText={setPollQuestion}
+              placeholder="Ask a question..."
+              placeholderTextColor={colors.textMuted}
+              maxLength={200}
+            />
+
+            <Text style={styles.pollLabel}>Options</Text>
+            {pollOptions.map((option, index) => (
+              <View key={index} style={styles.pollOptionRow}>
+                <TextInput
+                  style={styles.pollOptionInput}
+                  value={option}
+                  onChangeText={(val) => {
+                    const next = [...pollOptions];
+                    next[index] = val;
+                    setPollOptions(next);
+                  }}
+                  placeholder={`Option ${index + 1}`}
+                  placeholderTextColor={colors.textMuted}
+                  maxLength={100}
+                />
+                {pollOptions.length > 2 && (
+                  <Pressable onPress={() => handleRemovePollOption(index)}>
+                    <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+                  </Pressable>
+                )}
+              </View>
+            ))}
+
+            {pollOptions.length < 5 && (
+              <Pressable style={styles.pollAddOption} onPress={handleAddPollOption}>
+                <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+                <Text style={styles.pollAddOptionText}>Add option</Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={[
+                styles.pollSendButton,
+                (!pollQuestion.trim() || pollOptions.filter((o) => o.trim()).length < 2) && styles.pollSendButtonDisabled,
+              ]}
+              onPress={handleSendPoll}
+              disabled={!pollQuestion.trim() || pollOptions.filter((o) => o.trim()).length < 2}
+            >
+              <Text style={styles.pollSendButtonText}>Send Poll</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -326,5 +441,85 @@ const styles = StyleSheet.create({
   },
   emojiText: {
     fontSize: 22,
+  },
+
+  // Poll Creator Modal
+  pollModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  pollModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  pollModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
+  pollModalTitle: {
+    ...typography.heading,
+    color: colors.text,
+  },
+  pollLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+    textTransform: 'uppercase',
+  },
+  pollInput: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    color: colors.text,
+    ...typography.body,
+    marginBottom: spacing.lg,
+  },
+  pollOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  pollOptionInput: {
+    flex: 1,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    color: colors.text,
+    ...typography.body,
+  },
+  pollAddOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  pollAddOptionText: {
+    ...typography.body,
+    color: colors.primary,
+  },
+  pollSendButton: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  pollSendButtonDisabled: {
+    opacity: 0.5,
+  },
+  pollSendButtonText: {
+    ...typography.subheading,
+    color: colors.text,
   },
 });

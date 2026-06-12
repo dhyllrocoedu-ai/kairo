@@ -811,12 +811,17 @@ export async function sendMessageWithImage(
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore not configured');
 
-  // Upload image first
-  onProgress?.(10);
-  const imageUrl = await uploadChatImage(chatId, imageUri, (p) => {
-    onProgress?.(10 + p * 0.8);
-  });
-  onProgress?.(90);
+  // Upload image first (or use data URI directly)
+  let imageUrl: string;
+  if (imageUri.startsWith('data:')) {
+    imageUrl = imageUri;
+  } else {
+    onProgress?.(10);
+    imageUrl = await uploadChatImage(chatId, imageUri, (p) => {
+      onProgress?.(10 + p * 0.8);
+    });
+    onProgress?.(90);
+  }
 
   const messageRef = doc(collection(db, `${COLLECTIONS.chats}/${chatId}/messages`));
   const now = Date.now();

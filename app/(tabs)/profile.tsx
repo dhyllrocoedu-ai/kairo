@@ -11,6 +11,7 @@ import { routes } from '@/lib/routes';
 import {
   subscribeToFollowData,
   subscribeToGearProfile,
+  subscribeToSavedPosts,
   subscribeToUserCollections,
   subscribeToUserPosts,
   toggleLikeCollection,
@@ -72,6 +73,7 @@ export default function ProfileScreen() {
   const [userPosts, setUserPosts] = useState<Post[]>([]);
   const [userCollections, setUserCollections] = useState<Collection[]>([]);
   const [gearProfile, setGearProfile] = useState<GearProfile | null>(null);
+  const [savedPosts, setSavedPosts] = useState<Post[]>([]);
   const [followData, setFollowData] = useState<{ followers: string[]; following: string[] }>({
     followers: [],
     following: [],
@@ -98,11 +100,16 @@ export default function ProfileScreen() {
       setFollowData(data);
     });
 
+    const unsubSaved = subscribeToSavedPosts(user.uid, (posts) => {
+      setSavedPosts(posts);
+    });
+
     return () => {
       unsubPosts();
       unsubCollections();
       unsubGear();
       unsubFollow();
+      unsubSaved();
     };
   }, [user?.uid, firebaseReady]);
 
@@ -394,7 +401,7 @@ export default function ProfileScreen() {
                       collection={col}
                       isLiked={col.likedBy.includes(user?.uid || '')}
                       onLike={() => toggleLikeCollection(col.id, user?.uid || '')}
-                      onPress={() => router.push(`/collection/${col.id}` as any)}
+                        onPress={() => router.push(routes.collection(col.id))}
                     />
                   ))
                 )}
@@ -436,10 +443,10 @@ export default function ProfileScreen() {
                     </Text>
                     <Pressable
                       style={styles.addGearButton}
-                      onPress={() => router.push('/gear/edit' as any)}
-                    >
-                      <Ionicons name="add" size={18} color="#FFF" />
-                      <Text style={styles.addGearButtonText}>Add Gear</Text>
+          onPress={() => router.push(routes.gearEdit)}
+        >
+          <Ionicons name="add" size={18} color="#FFF" />
+          <Text style={styles.addGearButtonText}>Add Gear</Text>
                     </Pressable>
                   </View>
                 ) : (
@@ -457,10 +464,10 @@ export default function ProfileScreen() {
                     ))}
                     <Pressable
                       style={styles.addGearButtonSmall}
-                      onPress={() => router.push('/gear/edit' as any)}
-                    >
-                      <Ionicons name="add-circle-outline" size={20} color={colors.accent} />
-                      <Text style={styles.addGearButtonSmallText}>Add more gear</Text>
+          onPress={() => router.push(routes.gearEdit)}
+        >
+          <Ionicons name="add-circle-outline" size={20} color={colors.accent} />
+          <Text style={styles.addGearButtonSmallText}>Add more gear</Text>
                     </Pressable>
                   </>
                 )}
@@ -468,10 +475,17 @@ export default function ProfileScreen() {
             )}
 
             {activeTab === 'saved' && (
-              <View style={styles.savedEmpty}>
-                <Ionicons name="bookmark-outline" size={48} color={colors.textMuted} />
-                <Text style={styles.savedEmptyText}>Saved posts will appear here</Text>
-              </View>
+              savedPosts.length === 0 ? (
+                <View style={styles.savedEmpty}>
+                  <Ionicons name="bookmark-outline" size={48} color={colors.textMuted} />
+                  <Text style={styles.savedEmptyText}>No saved posts yet</Text>
+                  <Text style={styles.gearEmptySubtext}>
+                    Tap the bookmark icon on any post to save it here
+                  </Text>
+                </View>
+              ) : (
+                <ProfilePostGrid posts={savedPosts} userId={user?.uid} />
+              )
             )}
 
             {/* ─── Separator ──────────────────────────────────────── */}
@@ -766,6 +780,7 @@ export default function ProfileScreen() {
                   icon="book"
                   iconColor={colors.accent}
                   showChevron
+                  onPress={() => router.push('/help' as any)}
                   isLast
                 />
               )}

@@ -30,6 +30,7 @@ import {
   orderBy,
   query,
   QueryConstraint,
+  setDoc,
   startAfter,
   Timestamp,
   updateDoc,
@@ -215,16 +216,38 @@ export async function toggleLikePost(postId: string, userUid: string, userName?:
     // Create notification for post author (don't notify yourself)
     if (authorUid && authorUid !== userUid && userName) {
       const images: string[] = data.images || [];
-      await createNotification(authorUid, {
-        type: 'like',
-        fromUid: userUid,
-        fromName: userName,
-        fromPhoto: userPhoto,
-        postId,
-        postImage: images[0],
-      });
+      try {
+        await createNotification(authorUid, {
+          type: 'like',
+          fromUid: userUid,
+          fromName: userName,
+          fromPhoto: userPhoto,
+          postId,
+          postImage: images[0],
+        });
+      } catch (err) {
+        console.error('Failed to create like notification:', err);
+      }
     }
   }
+}
+
+export function subscribeToSavedPosts(
+  userUid: string,
+  callback: (posts: Post[]) => void,
+): () => void {
+  const db = getDb();
+  const postsRef = collection(db, 'posts');
+  const q = query(
+    postsRef,
+    where('savedBy', 'array-contains', userUid),
+    orderBy('createdAt', 'desc'),
+    limit(50),
+  );
+  return onSnapshot(q, (snapshot) => {
+    const posts = snapshot.docs.map(mapDocToPost);
+    callback(posts);
+  });
 }
 
 export async function toggleSavePost(postId: string, userUid: string): Promise<void> {
@@ -266,12 +289,33 @@ export function subscribeToPost(
   });
 }
 
+export async function getPostsByIds(postIds: string[]): Promise<Post[]> {
+  const db = getDb();
+  const postsRef = collection(db, 'posts');
+  const results: Post[] = [];
+  const chunkSize = 30;
+
+  for (let i = 0; i < postIds.length; i += chunkSize) {
+    const chunk = postIds.slice(i, i + chunkSize);
+    const q = query(postsRef, where('__name__', 'in', chunk));
+    const snap = await getDocs(q);
+    for (const docSnap of snap.docs) {
+      results.push(mapDocToPost(docSnap));
+    }
+  }
+
+  // Preserve the order from postIds
+  const postMap = new Map(results.map((p) => [p.id, p]));
+  return postIds.map((id) => postMap.get(id)).filter(Boolean) as Post[];
+}
+
 // ─── Feed Queries ─────────────────────────────────────────────────
 
 export function subscribeToFeed(
   feedQuery: FeedQuery,
   callback: (posts: Post[]) => void,
   onError?: (error: Error) => void,
+  excludeUids?: string[],
 ): () => void {
   const db = getDb();
   const postsRef = collection(db, 'posts');
@@ -289,6 +333,9 @@ export function subscribeToFeed(
   }
   if (feedQuery.authorUid) {
     constraints.push(where('authorUid', '==', feedQuery.authorUid));
+  } else {
+    // Global feed: only show public posts
+    constraints.push(where('visibility', '==', 'public'));
   }
 
   // Sort
@@ -309,7 +356,10 @@ export function subscribeToFeed(
   return onSnapshot(
     q,
     (snapshot) => {
-      const posts = snapshot.docs.map(mapDocToPost);
+      let posts = snapshot.docs.map(mapDocToPost);
+      if (excludeUids && excludeUids.length > 0) {
+        posts = posts.filter((p) => !excludeUids.includes(p.authorUid));
+      }
       callback(posts);
     },
     (error) => {
@@ -408,12 +458,24 @@ export async function createComment(payload: CommentCreatePayload, postAuthorUid
 export async function deleteComment(postId: string, commentId: string): Promise<void> {
   const db = getDb();
   const commentRef = doc(db, `posts/${postId}/comments`, commentId);
+  const snap = await getDoc(commentRef);
+  if (!snap.exists()) return;
   await deleteDoc(commentRef);
 
-  // Decrement comments count
+  // Cascade delete replies
+  const repliesRef = collection(db, `posts/${postId}/comments`);
+  const repliesQ = query(repliesRef, where('parentId', '==', commentId));
+  const repliesSnap = await getDocs(repliesQ);
+  let deletedCount = 1;
+  for (const reply of repliesSnap.docs) {
+    await deleteDoc(reply.ref);
+    deletedCount++;
+  }
+
+  // Decrement comments count by total deleted
   const postRef = doc(db, 'posts', postId);
   await updateDoc(postRef, {
-    commentsCount: increment(-1),
+    commentsCount: increment(-deletedCount),
   });
 }
 
@@ -609,12 +671,16 @@ export async function followUser(currentUid: string, targetUid: string, currentN
 
   // Create follow notification
   if (currentName) {
-    await createNotification(targetUid, {
-      type: 'follow',
-      fromUid: currentUid,
-      fromName: currentName,
-      fromPhoto: currentPhoto,
-    });
+    try {
+      await createNotification(targetUid, {
+        type: 'follow',
+        fromUid: currentUid,
+        fromName: currentName,
+        fromPhoto: currentPhoto,
+      });
+    } catch (err) {
+      console.error('Failed to create follow notification:', err);
+    }
   }
 }
 
@@ -664,6 +730,43 @@ export function subscribeToFollowData(
       followers: data.followers || [],
       following: data.following || [],
     });
+  });
+}
+
+// ─── Block System ──────────────────────────────────────────────────
+
+export async function blockUser(currentUid: string, targetUid: string): Promise<void> {
+  const db = getDb();
+  const userRef = doc(db, 'users', currentUid);
+
+  await updateDoc(userRef, {
+    blockedUsers: arrayUnion(targetUid),
+  });
+}
+
+export async function unblockUser(currentUid: string, targetUid: string): Promise<void> {
+  const db = getDb();
+  const userRef = doc(db, 'users', currentUid);
+
+  await updateDoc(userRef, {
+    blockedUsers: arrayRemove(targetUid),
+  });
+}
+
+export function subscribeToBlockedUsers(
+  uid: string,
+  callback: (blocked: string[]) => void,
+): () => void {
+  const db = getDb();
+  const userRef = doc(db, 'users', uid);
+
+  return onSnapshot(userRef, (snap) => {
+    if (!snap.exists()) {
+      callback([]);
+      return;
+    }
+    const data = snap.data();
+    callback(data.blockedUsers || []);
   });
 }
 
@@ -748,8 +851,16 @@ export async function createNotification(
   const db = getDb();
   const notifRef = collection(db, `users/${targetUid}/notifications`);
 
+  // Strip undefined values — Firestore rejects them
+  const cleanData: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(notification)) {
+    if (value !== undefined) {
+      cleanData[key] = value;
+    }
+  }
+
   await addDoc(notifRef, {
-    ...notification,
+    ...cleanData,
     targetUid,
     read: false,
     createdAt: Timestamp.now(),
@@ -965,7 +1076,7 @@ export async function createGearProfile(uid: string): Promise<GearProfile> {
     items: [],
     updatedAt: Timestamp.now(),
   };
-  await updateDoc(gearRef, profile);
+  await setDoc(gearRef, profile);
   return profile as GearProfile;
 }
 
@@ -1110,6 +1221,17 @@ export async function replyToFeedback(
     resolvedAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
   });
+
+  const feedbackSnap = await getDoc(feedbackRef);
+  const feedbackData = feedbackSnap.data();
+  if (feedbackData?.userUid && feedbackData.userUid !== adminUid) {
+    await createNotification(feedbackData.userUid, {
+      type: 'message',
+      fromUid: adminUid,
+      fromName: 'Admin',
+      commentText: reply,
+    });
+  }
 }
 
 // ─── Content Reporting System ─────────────────────────────────────
@@ -1202,4 +1324,16 @@ export async function getAdminStats(): Promise<{
     openFeedback: feedbackSnap.size,
     pendingReports: reportsSnap.size,
   };
+}
+
+// ─── Fix Utilities ─────────────────────────────────────────────────
+
+export async function fixCommentCounts(): Promise<void> {
+  const db = getDb();
+  const postsSnap = await getDocs(collection(db, 'posts'));
+
+  for (const postDoc of postsSnap.docs) {
+    const commentsSnap = await getDocs(collection(db, `posts/${postDoc.id}/comments`));
+    await updateDoc(postDoc.ref, { commentsCount: commentsSnap.size });
+  }
 }

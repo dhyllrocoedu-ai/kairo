@@ -8,6 +8,9 @@ export const routes = {
   verifyEmail: '/(auth)/verify-email' as Href,
   changePassword: '/(tabs)/change-password' as Href,
   detail: (id: string) => `/detail/${id}` as Href,
+  onboarding: '/onboarding' as Href,
+  collection: (id: string) => `/collection/${id}` as Href,
+  gearEdit: '/gear/edit' as Href,
   // Chat routes
   messages: '/(tabs)/messages' as Href,
   chat: (id: string) => `/chat/${id}` as Href,

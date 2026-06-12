@@ -5,6 +5,7 @@ import { NotificationProvider } from '@/context/NotificationContext';
 import { ProgressProvider } from '@/context/ProgressContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { UserProfileProvider } from '@/context/UserProfileContext';
+import { fixCommentCounts } from '@/lib/social';
 import {
   setupForegroundNotificationListener,
   setupNotificationResponseListener,
@@ -16,6 +17,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export default function RootLayout() {
+  // TEMP: Fix corrupted comment counts — remove this useEffect after one launch
+  useEffect(() => {
+    fixCommentCounts().catch((err) => console.error('fixCommentCounts failed:', err));
+  }, []);
+
   // Set up push notification listeners
   useEffect(() => {
     const foreSub = setupForegroundNotificationListener((notification) => {
@@ -57,11 +63,17 @@ export default function RootLayout() {
                   }}
                 >
                   <Stack.Screen name="index" />
+                  <Stack.Screen name="onboarding" />
                   <Stack.Screen name="(auth)" />
                   <Stack.Screen name="(tabs)" />
                   <Stack.Screen
                     name="detail/[id]"
                     options={{ presentation: 'card', animation: 'slide_from_bottom' }}
+                  />
+                  <Stack.Screen name="collection/[id]" />
+                  <Stack.Screen
+                    name="gear/edit"
+                    options={{ presentation: 'modal' }}
                   />
                 </Stack>
                 </NotificationProvider>

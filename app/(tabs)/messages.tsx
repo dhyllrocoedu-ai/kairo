@@ -109,8 +109,7 @@ export default function MessagesScreen() {
 
   function handleCreateGroup() {
     setShowNewChatOptions(false);
-    // TODO: Navigate to group creation screen when implemented
-    Alert.alert('Coming Soon', 'Group chat creation will be available soon!');
+    router.push(routes.newGroupChat);
   }
 
   function handleOpenAiChat() {

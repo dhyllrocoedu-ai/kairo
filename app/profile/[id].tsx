@@ -2,7 +2,7 @@ import { ProfilePostGrid } from '@/components/ProfilePostGrid';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { followUser, subscribeToFollowData, subscribeToUserPosts, unfollowUser } from '@/lib/social';
+import { blockUser, followUser, subscribeToBlockedUsers, subscribeToFollowData, subscribeToUserPosts, unblockUser, unfollowUser } from '@/lib/social';
 import { getOrCreateDirectChat } from '@/lib/firestore';
 import { routes } from '@/lib/routes';
 import type { ChatParticipantDetails } from '@/types';
@@ -33,6 +33,7 @@ export default function UserProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [following, setFollowing] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
 
   // Get user profile data from Firestore
   const [profileData, setProfileData] = useState<{
@@ -74,15 +75,19 @@ export default function UserProfileScreen() {
       setFollowData(data);
     });
 
-    // Check if current user is following this user
+    // Check if current user is following or has blocked this user
     if (user?.uid) {
       const unsubMyFollow = subscribeToFollowData(user.uid, (myData) => {
         setFollowing(myData.following.includes(id));
+      });
+      const unsubBlocked = subscribeToBlockedUsers(user.uid, (blocked) => {
+        setIsBlocked(blocked.includes(id));
       });
       return () => {
         unsubPosts();
         unsubFollow();
         unsubMyFollow();
+        unsubBlocked();
       };
     }
 
@@ -138,6 +143,40 @@ export default function UserProfileScreen() {
       setProcessing(false);
     }
   }, [user?.uid, id, following, processing]);
+
+  const handleBlock = useCallback(async () => {
+    if (!user?.uid || !id || processing) return;
+
+    if (isBlocked) {
+      setProcessing(true);
+      try {
+        await unblockUser(user.uid, id);
+      } catch (error) {
+        Alert.alert('Error', 'Failed to unblock user.');
+      } finally {
+        setProcessing(false);
+      }
+    } else {
+      const name = profileData?.displayName || 'this user';
+      Alert.alert('Block User', `Are you sure you want to block ${name}? They will not be able to see your posts or send you messages.`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            setProcessing(true);
+            try {
+              await blockUser(user.uid, id);
+            } catch (error) {
+              Alert.alert('Error', 'Failed to block user.');
+            } finally {
+              setProcessing(false);
+            }
+          },
+        },
+      ]);
+    }
+  }, [user?.uid, id, isBlocked, processing, profileData?.displayName]);
 
   const isOwnProfile = user?.uid === id;
 
@@ -205,7 +244,7 @@ export default function UserProfileScreen() {
           </View>
         </View>
 
-        {/* Follow/Message Buttons */}
+        {/* Follow/Message/Block Buttons */}
         {!isOwnProfile && user && (
           <View style={styles.actionRow}>
             <Pressable
@@ -223,6 +262,17 @@ export default function UserProfileScreen() {
               disabled={processing}
             >
               <Text style={styles.actionButtonSecondaryText}>Message</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.blockButton, isBlocked && styles.blockButtonActive]}
+              onPress={handleBlock}
+              disabled={processing}
+            >
+              <Ionicons
+                name={isBlocked ? 'shield' : 'shield-outline'}
+                size={18}
+                color={isBlocked ? '#FFF' : colors.textSecondary}
+              />
             </Pressable>
           </View>
         )}
@@ -355,6 +405,20 @@ const styles = StyleSheet.create({
     ...typography.subheading,
     color: colors.text,
     fontSize: 15,
+  },
+  blockButton: {
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  blockButtonActive: {
+    backgroundColor: '#E74C3C',
+    borderColor: '#E74C3C',
   },
 
   // Section Header

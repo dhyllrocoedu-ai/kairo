@@ -15,6 +15,7 @@ interface ChatBubbleProps {
   onLongPress?: (message: ChatMessage) => void;
   onReact?: (message: ChatMessage) => void;
   onSwipeToReply?: (message: ChatMessage) => void;
+  otherParticipantName?: string;
 }
 
 function formatMessageTime(ts: number): string {
@@ -108,6 +109,7 @@ export function ChatBubble({
   onLongPress,
   onReact,
   onSwipeToReply,
+  otherParticipantName,
 }: ChatBubbleProps) {
   const isRead = isMine && message.readBy.length > 1;
   const messageType = message.type || 'text';
@@ -207,12 +209,11 @@ export function ChatBubble({
             <Text style={[styles.time, isMine ? styles.timeMine : styles.timeOther]}>
               {formatMessageTime(message.timestamp)}
             </Text>
-            {isMine && (
-              <Ionicons
-                name={isRead ? 'checkmark-done' : 'checkmark'}
-                size={14}
-                color={isRead ? '#4FC3F7' : colors.textSecondary}
-              />
+            {isMine && isRead && otherParticipantName && (
+              <Text style={styles.seenText}>Seen</Text>
+            )}
+            {isMine && !isRead && (
+              <Ionicons name="checkmark" size={14} color={colors.textSecondary} />
             )}
           </View>
         )}
@@ -431,5 +432,9 @@ const styles = StyleSheet.create({
   pollFooterText: {
     ...typography.caption,
     fontSize: 11,
+  },
+  seenText: {
+    fontSize: 11,
+    color: '#4FC3F7',
   },
 });

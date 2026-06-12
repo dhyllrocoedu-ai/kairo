@@ -16,7 +16,7 @@ import {
   homeSections,
 } from '@/data/content';
 import { routes } from '@/lib/routes';
-import { subscribeToFeed } from '@/lib/social';
+import { subscribeToBlockedUsers, subscribeToFeed } from '@/lib/social';
 import type { ContentType } from '@/types';
 import type { Post, PostCategory } from '@/types/social';
 import { Ionicons } from '@expo/vector-icons';
@@ -64,6 +64,7 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<PostCategory | 'all'>('all');
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
   const [commentsPost, setCommentsPost] = useState<Post | null>(null);
+  const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   const onRefresh = useCallback(() => {
@@ -74,6 +75,9 @@ export default function HomeScreen() {
     loadFeed();
     setTimeout(() => setRefreshing(false), 600);
   }, [selectedCategory]);
+
+  const blockedUsersRef = useRef(blockedUsers);
+  blockedUsersRef.current = blockedUsers;
 
   const loadFeed = useCallback(() => {
     if (unsubscribeRef.current) {
@@ -98,6 +102,7 @@ export default function HomeScreen() {
         setFeedLoading(false);
         setRefreshing(false);
       },
+      blockedUsersRef.current,
     );
 
     unsubscribeRef.current = unsub;
@@ -112,6 +117,12 @@ export default function HomeScreen() {
       }
     };
   }, [loadFeed]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = subscribeToBlockedUsers(user.uid, setBlockedUsers);
+    return unsub;
+  }, [user?.uid]);
 
   function navigateToBrowse(type: ContentType) {
     router.push({ pathname: '/(tabs)/browse', params: { type } } as never);

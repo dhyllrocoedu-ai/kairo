@@ -2,18 +2,20 @@ import { ChatBubble } from '@/components/ChatBubble';
 import { ChatInput } from '@/components/ChatInput';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { deleteMessage, getFirestoreDb, sendMessage, sendMessageWithImage, toggleReaction } from '@/lib/firestore';
+import { deleteMessage, getFirestoreDb, sendMessage, sendMessageWithImage, sendPoll, toggleReaction, voteOnPoll } from '@/lib/firestore';
 import { routes } from '@/lib/routes';
 import type { Chat, ChatMessage, ChatParticipantDetails } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
+  arrayUnion,
   collection,
   doc,
   onSnapshot,
   orderBy,
   query,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -162,21 +164,27 @@ export default function ChatRoomScreen() {
     return () => unsubscribe();
   }, [chatId, user?.uid]);
 
-  // Mark messages as read when entering chat
+  // Mark unread messages as read when entering chat
   useEffect(() => {
     if (!chatId || !user?.uid || messages.length === 0) return;
+
+    const unreadMessages = messages.filter(
+      (msg) => msg.senderUid !== user.uid && !msg.readBy.includes(user.uid),
+    );
+    if (unreadMessages.length === 0) return;
 
     const db = getFirestoreDb();
     if (!db) return;
 
-    messages.forEach((msg) => {
-      if (msg.senderUid !== user.uid && !msg.readBy.includes(user.uid)) {
-        const msgRef = doc(db, `chats/${chatId}/messages/${msg.id}`);
-        updateDoc(msgRef, {
-          readBy: [...msg.readBy, user.uid],
-        }).catch(() => {});
-      }
+    // Use a single batch write for efficiency
+    const batch = writeBatch(db);
+    unreadMessages.forEach((msg) => {
+      const msgRef = doc(db, `chats/${chatId}/messages/${msg.id}`);
+      batch.update(msgRef, {
+        readBy: arrayUnion(user.uid),
+      });
     });
+    batch.commit().catch(() => {});
   }, [chatId, user?.uid, messages]);
 
   // Update typing indicator in Firestore
@@ -301,6 +309,32 @@ export default function ChatRoomScreen() {
       console.error('Failed to send message:', error);
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleSendPoll(question: string, options: string[]) {
+    if (!chatId || !user?.uid) return;
+    try {
+      await sendPoll(chatId, user.uid, question, options);
+      setTimeout(() => {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      }, 100);
+    } catch (error) {
+      console.error('Failed to send poll:', error);
+    }
+  }
+
+  async function handleVote(poll: ChatMessage['poll'], optionIndex: number) {
+    if (!chatId || !user?.uid || !poll) return;
+    // Find the message ID for this poll by matching poll question + options
+    const pollMsg = messages.find(
+      (m) => m.poll?.question === poll.question && m.poll?.createdAt === poll.createdAt,
+    );
+    if (!pollMsg) return;
+    try {
+      await voteOnPoll(chatId, pollMsg.id, user.uid, optionIndex);
+    } catch (error) {
+      console.error('Failed to vote:', error);
     }
   }
 
@@ -501,6 +535,8 @@ export default function ChatRoomScreen() {
                 onLongPress={handleMessageLongPress}
                 onReact={handleMessageLongPress}
                 onSwipeToReply={handleSwipeToReply}
+                onVote={handleVote}
+                otherParticipantName={getOtherParticipant()?.displayName}
               />
             );
           }}
@@ -538,7 +574,7 @@ export default function ChatRoomScreen() {
 
       {/* Input - pushed up by keyboard padding on container */}
       <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        <ChatInput onSend={handleSend} onTyping={handleTyping} disabled={sending} replyTo={replyToMessage} onDismissReply={() => setReplyToMessage(null)} />
+        <ChatInput onSend={handleSend} onTyping={handleTyping} onSendPoll={handleSendPoll} disabled={sending} replyTo={replyToMessage} onDismissReply={() => setReplyToMessage(null)} />
       </View>
 
       {/* Reaction Picker Modal */}

@@ -2,6 +2,7 @@ import { SettingRow } from '@/components/SettingRow';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { deleteChat, getFirestoreDb } from '@/lib/firestore';
+import { blockUser, subscribeToBlockedUsers, unblockUser } from '@/lib/social';
 import type { Chat } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -22,6 +23,7 @@ export default function ChatSettingsScreen() {
   const [chat, setChat] = useState<Chat | null>(null);
   const [loading, setLoading] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -39,6 +41,14 @@ export default function ChatSettingsScreen() {
 
   const isGroup = chat?.type === 'group';
   const otherParticipant = chat?.participantDetails?.find((p) => p.uid !== user?.uid);
+
+  useEffect(() => {
+    if (!user?.uid || !otherParticipant?.uid) return;
+    const unsub = subscribeToBlockedUsers(user.uid, (blocked) => {
+      setIsBlocked(blocked.includes(otherParticipant.uid));
+    });
+    return unsub;
+  }, [user?.uid, otherParticipant?.uid]);
   const displayName = isGroup ? chat?.name : (otherParticipant?.displayName || 'Chat');
   const photoURL = isGroup ? undefined : otherParticipant?.photoURL;
 
@@ -69,12 +79,32 @@ export default function ChatSettingsScreen() {
     );
   }
 
-  function handleBlockUser() {
-    const name = otherParticipant?.displayName || 'this user';
-    Alert.alert('Block User', `Are you sure you want to block ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Block', style: 'destructive', onPress: () => {} },
-    ]);
+  async function handleBlockUser() {
+    if (!user?.uid || !otherParticipant?.uid) return;
+    const name = otherParticipant.displayName || 'this user';
+
+    if (isBlocked) {
+      try {
+        await unblockUser(user.uid, otherParticipant.uid);
+      } catch (err) {
+        console.error('Failed to unblock user:', err);
+      }
+    } else {
+      Alert.alert('Block User', `Are you sure you want to block ${name}? They will not be able to see your posts or send you messages.`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await blockUser(user.uid, otherParticipant.uid);
+            } catch (err) {
+              console.error('Failed to block user:', err);
+            }
+          },
+        },
+      ]);
+    }
   }
 
   function handleReportConversation() {
@@ -146,8 +176,8 @@ export default function ChatSettingsScreen() {
       title: 'Privacy & Security',
       data: [
         {
-          label: 'Block User',
-          icon: 'shield-outline',
+          label: isBlocked ? 'Unblock User' : 'Block User',
+          icon: isBlocked ? 'shield' : 'shield-outline',
           action: handleBlockUser,
         },
         {

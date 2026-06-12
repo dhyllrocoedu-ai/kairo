@@ -146,6 +146,7 @@ export interface UserProfile {
   visibility: AccountVisibility;
   allowProfileDiscovery: boolean;
   showActivityStatus: boolean;
+  blockedUsers?: string[];
 
   // Notifications Hub
   notifications: NotificationPreferences;
