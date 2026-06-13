@@ -200,12 +200,12 @@ export default function ExploreScreen() {
                         <View style={styles.overlay}>
                           <View style={styles.overlayStat}>
                             <Ionicons name="heart" size={12} color="#FFF" />
-                            <Text style={styles.overlayStatText}>{post.likesCount}</Text>
+                            <Text style={styles.overlayStatText}>{post.likesCount || 0}</Text>
                           </View>
                           <View style={styles.overlayStat}>
                             <Ionicons name="chatbubble" size={12} color="#FFF" />
                             <Text style={styles.overlayStatText}>
-                              {post.commentsCount}
+                              {post.commentsCount || 0}
                             </Text>
                           </View>
                         </View>

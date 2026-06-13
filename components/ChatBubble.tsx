@@ -20,7 +20,22 @@ interface ChatBubbleProps {
 
 function formatMessageTime(ts: number): string {
   const date = new Date(ts);
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m`;
+  if (diffHours < 24) return `${diffHours}h`;
+  if (diffDays < 7) return `${diffDays}d`;
+
+  return (
+    date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
+    ', ' +
+    date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
 }
 
 function PollContent({ poll, isMine, onVote, currentUserId }: {
@@ -133,8 +148,11 @@ export function ChatBubble({
   return (
     <View style={[styles.row, isMine ? styles.rowMine : styles.rowOther]}>
       <Swipeable
+        renderLeftActions={onSwipeToReply ? renderSwipeActions : undefined}
         renderRightActions={onSwipeToReply ? renderSwipeActions : undefined}
         overshootRight={false}
+        overshootLeft={false}
+        leftThreshold={40}
         rightThreshold={40}
       >
         <Pressable

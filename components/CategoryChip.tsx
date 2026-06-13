@@ -41,9 +41,9 @@ const styles = StyleSheet.create({
   label: {
     ...typography.caption,
     color: colors.textSecondary,
+    fontWeight: '500',
   },
   labelSelected: {
     color: colors.text,
-    fontWeight: '600',
   },
 });

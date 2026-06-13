@@ -5,7 +5,7 @@ import { createReport, deletePost, toggleLikePost, toggleSavePost } from '@/lib/
 import type { Post } from '@/types/social';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -48,6 +48,7 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
   const heartScale = new Animated.Value(0);
   const heartOpacity = new Animated.Value(0);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const lastTapRef = useRef(0);
 
   const hasLiked = liked;
   const isOwner = user?.uid === post.authorUid;
@@ -179,6 +180,17 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
     ]).start(() => setShowHeart(false));
   }
 
+  function handleImagePress() {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300 && lastTapRef.current !== 0) {
+      lastTapRef.current = 0;
+      handleDoubleTap();
+    } else {
+      lastTapRef.current = now;
+    }
+    onOpenFullscreen?.();
+  }
+
   function formatTimestamp(timestamp: any): string {
     if (!timestamp) return '';
     const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
@@ -234,7 +246,7 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
               }}
             >
               {post.images.map((image, idx) => (
-                <Pressable key={idx} onPress={onOpenFullscreen} onPressIn={handleDoubleTap} delayLongPress={300}>
+                <Pressable key={idx} onPress={handleImagePress} delayLongPress={300}>
                   <Image
                     source={{ uri: isBase64Image(image) ? base64ToImageUri(image) : image }}
                     style={styles.image}
@@ -244,7 +256,7 @@ export function FeedCard({ post, onOpenComments, onOpenFullscreen, onAuthorPress
               ))}
             </ScrollView>
           ) : (
-            <Pressable onPress={onOpenFullscreen} onPressIn={handleDoubleTap} delayLongPress={300}>
+            <Pressable onPress={handleImagePress} delayLongPress={300}>
               <Image
                 source={{ uri: isBase64Image(post.images[0]) ? base64ToImageUri(post.images[0]) : post.images[0] }}
                 style={styles.image}

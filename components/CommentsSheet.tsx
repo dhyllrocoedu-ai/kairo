@@ -9,6 +9,7 @@ import {
   Animated,
   Dimensions,
   Image,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -60,6 +61,20 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
   }, [postId]);
 
   useEffect(() => {
+    const keyboardDidShow = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const keyboardDidHide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      keyboardDidShow.remove();
+      keyboardDidHide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (visible) {
       Animated.spring(slideAnim, {
         toValue: 0,
@@ -75,9 +90,6 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       }).start();
     }
   }, [visible, slideAnim]);
-
-  // Listen for keyboard events
-  
 
   async function handleSendComment() {
     if (!user || !newComment.trim()) return;
@@ -273,7 +285,7 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
       <Animated.View style={[
         styles.sheet, 
         { 
-          height: SHEET_HEIGHT + keyboardHeight,
+          bottom: keyboardHeight,
           transform: [{ translateY: slideAnim }],
         }
       ]}>
@@ -436,7 +448,7 @@ export function CommentsSheet({ visible, postId, postAuthorUid, postImages, onCl
 
           {/* Input */}
           {user ? (
-            <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, keyboardHeight ? 8 : 0) }]}>
+            <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
               <View style={styles.inputRow}>
                 <TextInput
                   ref={inputRef}

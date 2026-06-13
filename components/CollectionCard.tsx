@@ -84,7 +84,7 @@ export function CollectionCard({
                   color={isLiked ? colors.primary : colors.textMuted}
                 />
                 <Text style={[styles.likeCount, isLiked && styles.likeCountActive]}>
-                  {collection.likesCount}
+                  {collection.likesCount || 0}
                 </Text>
               </Pressable>
             </View>

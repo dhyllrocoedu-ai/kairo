@@ -69,11 +69,11 @@ export function ProfilePostGrid({ posts, userId }: ProfilePostGridProps) {
               <View style={styles.statsOverlay}>
                 <View style={styles.statItem}>
                   <Ionicons name="heart" size={14} color="#FFF" />
-                  <Text style={styles.statText}>{post.likesCount}</Text>
+                  <Text style={styles.statText}>{post.likesCount || 0}</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Ionicons name="chatbubble" size={14} color="#FFF" />
-                  <Text style={styles.statText}>{post.commentsCount}</Text>
+                  <Text style={styles.statText}>{post.commentsCount || 0}</Text>
                 </View>
               </View>
             </Pressable>

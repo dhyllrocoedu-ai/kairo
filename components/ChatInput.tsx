@@ -1,6 +1,7 @@
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import {
@@ -54,17 +55,28 @@ export function ChatInput({
     const trimmed = text.trim();
     if ((!trimmed && !selectedImage) || disabled || converting) return;
     setConverting(true);
-    let imageToSend: string | undefined;
-    if (selectedImage) {
-      const base64 = await readAsStringAsync(selectedImage, {
-        encoding: EncodingType.Base64,
-      });
-      imageToSend = `data:image/jpeg;base64,${base64}`;
+    try {
+      let imageToSend: string | undefined;
+      if (selectedImage) {
+        const compressed = await manipulateAsync(
+          selectedImage,
+          [{ resize: { width: 800 } }],
+          { compress: 0.5, format: SaveFormat.JPEG },
+        );
+        const base64 = await readAsStringAsync(compressed.uri, {
+          encoding: EncodingType.Base64,
+        });
+        imageToSend = `data:image/jpeg;base64,${base64}`;
+      }
+      await onSend(trimmed, imageToSend);
+      setText('');
+      setSelectedImage(null);
+    } catch (error) {
+      console.error('Failed to send message:', error);
+      Alert.alert('Send failed', 'Your message could not be sent. Please try again.');
+    } finally {
+      setConverting(false);
     }
-    onSend(trimmed, imageToSend);
-    setText('');
-    setSelectedImage(null);
-    setConverting(false);
   }
 
   async function handlePickImage() {

@@ -196,7 +196,7 @@ export default function CollectionDetailScreen() {
                     )}
                     <View style={styles.statsOverlay}>
                       <Ionicons name="heart" size={12} color="#FFF" />
-                      <Text style={styles.statsText}>{post.likesCount}</Text>
+                      <Text style={styles.statsText}>{post.likesCount || 0}</Text>
                     </View>
                   </Pressable>
                 ))}

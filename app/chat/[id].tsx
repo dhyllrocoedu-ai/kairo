@@ -295,19 +295,26 @@ export default function ChatRoomScreen() {
       : undefined;
 
     setSending(true);
+    // Prevent ChatInput from re-triggering conversion/send while Firestore request is in-flight
+    // (esp. for images, where base64 conversion can be slow on device)
+    // NOTE: ChatInput also guards with `converting`.
+
     try {
       if (imageUrl) {
         await sendMessageWithImage(chatId, user.uid, text, imageUrl, undefined, replyData);
       } else {
         await sendMessage(chatId, user.uid, text, replyData);
       }
+
       setReplyToMessage(null);
       setTimeout(() => {
         flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
       }, 100);
     } catch (error) {
       console.error('Failed to send message:', error);
+      Alert.alert('Send failed', 'Your message could not be sent. Please try again.');
     } finally {
+      // Ensure the input is never left disabled after a failed send
       setSending(false);
     }
   }
@@ -376,14 +383,8 @@ export default function ChatRoomScreen() {
     setShowScrollToBottom(false);
   }
 
-  function shouldShowTimestamp(messagesIndex: number): boolean {
-    if (messagesIndex === messages.length - 1) return true;
-    const current = messages[messagesIndex];
-    const next = messages[messagesIndex + 1];
-    if (!current || !next) return true;
-    const currentDay = new Date(current.timestamp).toDateString();
-    const nextDay = new Date(next.timestamp).toDateString();
-    return currentDay !== nextDay;
+  function shouldShowTimestamp(): boolean {
+    return true;
   }
 
   if (!user) {
@@ -529,7 +530,7 @@ export default function ChatRoomScreen() {
                 message={item.message}
                 isMine={item.message.senderUid === user.uid}
                 currentUserId={user.uid}
-                showTimestamp={shouldShowTimestamp(item.messagesIndex)}
+                showTimestamp={shouldShowTimestamp()}
                 isGroup={chat.type === 'group'}
                 senderName={getSenderName(item.message.senderUid)}
                 onLongPress={handleMessageLongPress}

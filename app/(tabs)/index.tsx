@@ -398,6 +398,7 @@ const styles = StyleSheet.create({
   // Category Filter
   categoryScroll: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
     gap: spacing.xs,
